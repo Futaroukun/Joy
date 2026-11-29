@@ -283,6 +283,12 @@ export async function resolveWikiDetails(query) {
         };
     }
 
+    const aliasWiki = WIKI_ALIASES[trimmed.toLowerCase()];
+    if (aliasWiki) {
+        const directRes = await searchFandomDirect(aliasWiki, trimmed);
+        if (directRes) return directRes;
+    }
+
     // 2. Direct Wiki Prefix Match (e.g. 'genshin: zhongli' or 'hsr acheron' or 'op / luffy')
     const prefixMatch = trimmed.match(/^([a-zA-Z0-9\-]+)[:|/\s]+(.+)$/);
     if (prefixMatch) {
