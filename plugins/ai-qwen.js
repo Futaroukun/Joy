@@ -1,5 +1,6 @@
 import { qwen } from '../function/ai/qwen.js';
 import tmpManager from '../function/core/safe-tmp.js';
+import fs from 'node:fs';
 
 const searchKeywords = /\b(siapa(?:kah)?|kapan(?:kah)?|dimana(?:kah)?|mana(?:kah)?|berita|terbaru|cuaca|hari ini|harga|skor|vs|cari|google|info|sejarah|biografi|peristiwa|who|when|where|news|weather|price|search|find)\b/i;
 const thinkingKeywords = /\b((?:mem)?buat(?:kan|lah)?|(?:mem)?bantu(?:kan|lah)?|(?:men)?tulis(?:kan|lah)?|(?:meng)?hitung(?:lah)?|(?:men)?jelaskan(?:lah)?|perbedaan(?:nya)?|persamaan(?:nya)?|coding|code|program|error|bug|analisis|pecahkan|solusi|mengapa|bagaimana|calculate|solve|explain|why|how|diff|create|compare|analyze|help)\b/i;
@@ -17,8 +18,10 @@ export function classifySmartMode(text) {
     };
 }
 
-const QWEN_EMAIL    = process.env.QWEN_EMAIL || '';
-const QWEN_PASSWORD = process.env.QWEN_PASSWORD || '';
+const ACCOUNT_FILE = new URL('../data/qwen-account.json', import.meta.url);
+let account = fs.existsSync(ACCOUNT_FILE)
+    ? JSON.parse(fs.readFileSync(ACCOUNT_FILE, 'utf8'))
+    : { email: process.env.QWEN_EMAIL || '', password: process.env.QWEN_PASSWORD || '' };
 const SUPPORTED_TYPES = ['imageMessage', 'videoMessage', 'documentMessage'];
 
 function getDefaultModel() {
@@ -69,8 +72,8 @@ async function getOrCreateSession(senderLID) {
     }
 
     if (!session?.token) {
-        const auth = await qwen.login(QWEN_EMAIL, QWEN_PASSWORD);
-        if (!auth) throw new Error('Gagal login ke Qwen AI. Periksa email/password di config plugin.');
+        const auth = await qwen.login(account.email, account.password);
+        if (!auth) throw new Error('Gagal login ke Qwen AI. Atur akun lewat qwen set email password.');
         session = { token: auth.token, loginAt: now };
         sessions.set(senderLID, session);
     }
@@ -155,7 +158,42 @@ function cleanResponse(text) {
         .trim();
 }
 
-let handler = async (m, { conn, text, usedPrefix, command, args }) => {
+let handler = async (m, { conn, text, usedPrefix, command, args, isOwner, isROwner }) => {
+    if (command === 'qwen' && /^set(?:\s|$)/i.test(text || '')) {
+        if (!isOwner && !isROwner) return m.reply('Hanya owner yang bisa mengatur akun Qwen.');
+        if (m.isGroup) return m.reply('Atur akun Qwen lewat chat pribadi bot.');
+        const values = text.trim().split(/\s+/);
+        if (values.length !== 3 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values[1])) {
+            return m.reply('Gunakan: ' + usedPrefix + command + ' set email password');
+        }
+        const nextAccount = { email: values[1], password: values[2] };
+        let auth;
+        try {
+            auth = await qwen.login(nextAccount.email, nextAccount.password);
+        } catch {
+            return m.reply('Login Qwen gagal. Periksa akun atau coba lagi nanti.');
+        }
+        if (!auth?.token) return m.reply('Login Qwen gagal. Periksa akun atau coba lagi nanti.');
+        const tempFile = new URL(ACCOUNT_FILE.href + '.tmp');
+        try {
+            fs.writeFileSync(tempFile, JSON.stringify(nextAccount), { mode: 0o600 });
+            fs.renameSync(tempFile, ACCOUNT_FILE);
+        } catch {
+            return m.reply('Gagal menyimpan akun Qwen. Akun sebelumnya tetap digunakan.');
+        } finally {
+            if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+        }
+        account = nextAccount;
+        sessions.clear();
+        for (const [id, user] of Object.entries(global.db?.data?.users || {})) {
+            if (user?.qwenChatId || user?.qwenParentId) {
+                user.qwenChatId = null;
+                user.qwenParentId = null;
+                global.saveData('users', id);
+            }
+        }
+        return m.reply('Akun Qwen berhasil disimpan.');
+    }
     const senderLID = conn.getLid ? (conn.getLid(m.sender) || m.sender) : m.sender;
 
     const firstArg = args[0]?.toLowerCase();
@@ -296,6 +334,7 @@ let handler = async (m, { conn, text, usedPrefix, command, args }) => {
             `• \`${usedPrefix}qwen -s berita AI terbaru\`\n` +
             `• \`${usedPrefix}qwen -off hasil dari 15 x 24\`\n\n` +
             `*Kontrol:*\n` +
+            `• ${usedPrefix}qwen set email password : Atur akun (owner, chat pribadi)\n` +
             `• \`${usedPrefix}qwenreset\` : Reset sesi chat\n` +
             `• \`${usedPrefix}qwenmodel\` : Ganti model AI\n` +
             `────────────────────────────`
