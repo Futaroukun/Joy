@@ -10,11 +10,14 @@ import qs from 'qs';
 import FormData from 'form-data';
 import fs from 'fs';
 
+const ACCOUNT_FILE = new URL('../../data/elin-account.json', import.meta.url);
+const savedAccount = fs.existsSync(ACCOUNT_FILE) ? JSON.parse(fs.readFileSync(ACCOUNT_FILE, 'utf8')) : {};
+
 const CONFIG = {
   BASE_URL: 'https://api.elin.ai',
   CREDENTIALS: {
-    username: process.env.ELIN_USERNAME || '',
-    password: process.env.ELIN_PASSWORD || ''
+    username: savedAccount.username || process.env.ELIN_USERNAME || '',
+    password: savedAccount.password || process.env.ELIN_PASSWORD || ''
   },
   API: {
     TOKEN: '/api/v1/auth/token',
@@ -110,6 +113,27 @@ async function uploadImage(token, imageInput, mimeType = 'image/jpeg') {
 }
 
 export const elin = {
+  setAccount: async (email, password) => {
+    if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || typeof password !== 'string' || !password || /\s/.test(password)) {
+      throw new Error('Email atau password tidak valid.');
+    }
+    const credentials = { username: email, password };
+    const res = await axios.post(CONFIG.BASE_URL + CONFIG.API.TOKEN, qs.stringify(credentials), {
+      headers: { ...CONFIG.HEADERS, 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      timeout: 15000
+    });
+    if (!res.data?.access_token) throw new Error('Token login Elin kosong.');
+    const tempFile = new URL(ACCOUNT_FILE.href + '.tmp');
+    try {
+      fs.writeFileSync(tempFile, JSON.stringify(credentials), { mode: 0o600 });
+      fs.renameSync(tempFile, ACCOUNT_FILE);
+    } finally {
+      if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+    }
+    CONFIG.CREDENTIALS = credentials;
+    cachedToken = res.data.access_token;
+    tokenExpiresAt = Date.now() + (res.data.expires_in || res.data.access_token_expires || 86400) * 1000 - 60000;
+  },
   getToken,
   createSession,
 

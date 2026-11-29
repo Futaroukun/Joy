@@ -35,7 +35,23 @@ function formatWhatsAppText(text) {
     .trim();
 }
 
-let handler = async (m, { conn, text, usedPrefix, command }) => {
+let handler = async (m, { conn, text, usedPrefix, command, isOwner, isROwner }) => {
+  if (/^set(?:\s|$)/i.test(text || '')) {
+    if (!isOwner && !isROwner) return m.reply('Hanya owner yang bisa mengatur akun Elin.');
+    if (m.isGroup) return m.reply('Atur akun Elin lewat chat pribadi bot.');
+    const args = text.trim().split(/\s+/);
+    if (args.length !== 3 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(args[1])) {
+      return m.reply('Gunakan: ' + usedPrefix + command + ' set email password');
+    }
+    try {
+      await elin.setAccount(args[1], args[2]);
+      userSessions.clear();
+      return m.reply('Akun Elin berhasil disimpan.');
+    } catch (err) {
+      return m.reply(err.response ? 'Login Elin gagal. Periksa akun atau coba lagi nanti.' : 'Gagal menyimpan akun Elin. Coba lagi nanti.');
+    }
+  }
+
   const userId = m.sender;
   const q = m.quoted || m;
   const mime = (q.msg || q).mimetype || '';
@@ -50,6 +66,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
       `• \`${usedPrefix + command} <pertanyaan>\`\n` +
       `• Kirim/Reply gambar dengan teks \`${usedPrefix + command} <caption/pertanyaan>\`\n` +
       `• \`${usedPrefix + command} reset\` (menghapus memori sesi percakapan)\n` +
+      `• ${usedPrefix + command} set email password (owner, chat pribadi)\n` +
       `╰━━━━━━━━━━━━━━━━━━━━━━━`
     );
   }
@@ -114,6 +131,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
       `╭── ✦ *ELIN AI ERROR* ✦\n` +
       `• ${err.message}\n\n` +
       `_Ketik \`${usedPrefix + command} reset\` jika error berlanjut._\n` +
+      `• ${usedPrefix + command} set email password (owner, chat pribadi)\n` +
       `╰━━━━━━━━━━━━━━━━━━━━━━━`
     );
   }
