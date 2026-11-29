@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import fetch from 'node-fetch'
 
 let handler = async (m, { conn, args, usedPrefix, command }) => {
@@ -23,6 +24,7 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
     if (text.length > 100) return m.reply('*Teks terlalu panjang, Li.* Maksimal 100 karakter aja biar stikernya nggak kepotong dan tetep kebaca.')
 
     try {
+        reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
 
         const botJid    = conn.user.id.split(':')[0] + '@s.whatsapp.net'
@@ -107,5 +109,7 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
 handler.help = ["qc *teks*"]
 handler.tags = ["sticker"]
 handler.command = /^(qc|quotechat)$/i
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

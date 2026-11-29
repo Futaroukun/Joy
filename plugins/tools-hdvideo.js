@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { mkdtemp, writeFile, stat, rm } from 'fs/promises';
@@ -17,12 +18,12 @@ function formatBytes(bytes) {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
 }
 
-async function getVideoInfo(filePath) {
+async function getVideoInfo(filePath, signal) {
     const { stdout } = await execAsync('ffprobe', [
         '-v', 'error', '-select_streams', 'v:0',
         '-show_entries', 'stream=width,height,sample_aspect_ratio,duration:stream_side_data=rotation:format=duration',
         '-of', 'json', filePath
-    ], { timeout: 15000, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 });
+    ], { signal, timeout: 15000, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 });
     const info = JSON.parse(stdout);
     const video = info.streams?.[0];
     if (!video?.width || !video?.height) throw new Error('Video tidak valid.');
@@ -34,7 +35,8 @@ async function getVideoInfo(filePath) {
     return { width, height, pixels: video.width * video.height, duration: Number(info.format?.duration || video.duration) };
 }
 
-let handler = async (m, { conn, text, usedPrefix, command }) => {
+let handler = async (m, { conn, text, usedPrefix, command, signal }) => {
+    signal?.throwIfAborted();
     const q = m.quoted || m;
     const media = q.msg || q;
     const mime = media.mimetype || q.mediaType || '';
@@ -66,9 +68,13 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     let statusMsg;
 
     try {
+        reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
+        signal?.throwIfAborted();
         statusMsg = await m.reply('_Sedang memproses peningkatan kualitas video..._');
+        signal?.throwIfAborted();
         let videoBuffer = await q.download();
+        signal?.throwIfAborted();
         if (!Buffer.isBuffer(videoBuffer) || !videoBuffer.length) throw new Error('Gagal mengunduh video.');
         if (videoBuffer.length > MAX_BYTES) throw new Error('Ukuran video maksimal 80 MB.');
         const beforeSize = videoBuffer.length;
@@ -77,10 +83,12 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         const tempOut = join(tempDir, 'output.mp4');
         await writeFile(tempIn, videoBuffer);
         videoBuffer = null;
+        signal?.throwIfAborted();
 
         let before;
-        try { before = await getVideoInfo(tempIn); }
+        try { before = await getVideoInfo(tempIn, signal); }
         catch (error) {
+            if (signal?.aborted) throw signal.reason;
             if (error.code === 'ENOENT') throw error;
             throw new Error('Video tidak valid atau metadata tidak dapat dibaca.');
         }
@@ -106,21 +114,25 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
             '-vf', vf, '-c:v', 'libx264', '-threads', '2', '-crf', '20', '-preset', 'veryfast',
             '-pix_fmt', 'yuv420p', '-fpsmax', '30', '-c:a', 'aac', '-b:a', '128k',
             '-ac', '2', '-movflags', '+faststart', tempOut
-        ], { timeout: 300000, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024 });
+        ], { signal, timeout: 300000, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024 });
 
+        signal?.throwIfAborted();
         const afterSize = (await stat(tempOut)).size;
         if (!afterSize) throw new Error('Hasil pemrosesan video kosong.');
         if (afterSize > MAX_BYTES) throw new Error('Hasil melebihi 80 MB. Coba opsi 720.');
-        const after = await getVideoInfo(tempOut);
+        const after = await getVideoInfo(tempOut, signal);
         const caption =
             `╭── ✦ *HD VIDEO ENHANCER* ✦\n` +
             `• Sebelum: *${Math.round(before.width)}x${Math.round(before.height)}* (${formatBytes(beforeSize)})\n` +
             `• Sesudah: *${after.width}x${after.height}* (${formatBytes(afterSize)})\n` +
             `• Preset: *Denoise ringan + Lanczos + Sharpen*\n` +
             `╰━━━━━━━━━━━━━━━━━━━━━━━`;
+        signal?.throwIfAborted();
         await conn.sendMessage(m.chat, { video: { url: tempOut }, mimetype: 'video/mp4', caption }, { quoted: m });
+        signal?.throwIfAborted();
         await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } }).catch(() => {});
     } catch (err) {
+        if (signal?.aborted) return;
         console.error('[HDVIDEO]', err);
         const message = err.code === 'ENOENT' ? 'FFmpeg/FFprobe belum tersedia di server.'
             : err.killed ? 'Proses melewati batas waktu. Coba video lebih pendek atau opsi 720.'
@@ -135,8 +147,11 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     }
 };
 
+handler.timeout = 480_000;
 handler.help = ['hdvideo [720|1080|2x]'];
 handler.tags = ['tools'];
 handler.command = /^(hdvid|hdvideo|vhd|upscalevid)$/i;
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler;

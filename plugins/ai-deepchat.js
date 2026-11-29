@@ -1,3 +1,4 @@
+import { sendFeatureResult, reserveFeatureLimit } from '../function/core/feature-limit.js';
 import { AVAILABLE_MODELS, DEFAULT_MODEL, chatAI } from '../function/ai/deepchat.js'
 
 const userSessions = new Map()
@@ -136,6 +137,7 @@ const handler = async (m, { conn, text, usedPrefix, command, args }) => {
         }
     }
 
+    reserveFeatureLimit(m);
     await conn.sendPresenceUpdate('composing', m.chat)
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
 
@@ -162,7 +164,7 @@ const handler = async (m, { conn, text, usedPrefix, command, args }) => {
         }
 
         await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } })
-        return m.reply(res.reply)
+        return sendFeatureResult(m, () => m.reply(res.reply))
 
     } catch (err) {
         console.error('[DeepChat Error]', err)
@@ -180,6 +182,7 @@ const handler = async (m, { conn, text, usedPrefix, command, args }) => {
 handler.help = ['deepchat *teks*']
 handler.tags = ['ai']
 handler.command = /^(deepchat|dc)$/i
-handler.limit = false
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

@@ -6,6 +6,7 @@
  */
 
 import path from 'path';
+import { flushDatabase } from './database.js';
 import fs from 'fs';
 import cron from 'node-cron';
 import chalk from 'chalk';
@@ -75,6 +76,8 @@ export async function createDatabaseBackup() {
         throw new Error('Database SQLite tidak aktif atau belum dimuat.');
     }
 
+    flushDatabase();
+
     // Flush WAL checkpoint secara pasif
     try {
         sqlite.pragma('wal_checkpoint(PASSIVE)');
@@ -125,10 +128,11 @@ export async function sendBackupToOwner(conn, targetJid = null) {
     }
 
     // Tentukan penerima (Owner utama / Developer)
-    const primaryOwner = targetJid ||
-        (global.developer?.[0] ? `${global.developer[0]}@s.whatsapp.net` : null) ||
-        (global.info?.nomorowner ? `${global.info.nomorowner}@s.whatsapp.net` : null) ||
-        (global.owner?.[0] ? `${global.owner[0]}@s.whatsapp.net` : null);
+    const owner = global.info?.nomorowner || global.owner?.[0] || global.developer?.[0];
+    const ownerNumber = Array.isArray(owner) ? owner[0] : owner;
+    const primaryOwner = targetJid || (ownerNumber
+        ? (String(ownerNumber).includes('@') ? String(ownerNumber) : `${String(ownerNumber).replace(/\D/g, '')}@s.whatsapp.net`)
+        : null);
 
     if (!primaryOwner) {
         console.error(chalk.red('[BACKUP ERROR] Nomor tujuan Owner tidak ditemukan.'));

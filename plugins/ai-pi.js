@@ -1,3 +1,4 @@
+import { sendFeatureResult, reserveFeatureLimit } from '../function/core/feature-limit.js';
 import { pi } from '../function/ai/pi.js';
 
 const SESSION_TIMEOUT = 14 * 24 * 60 * 60 * 1000;
@@ -111,6 +112,7 @@ let handler = async (m, { conn, text, usedPrefix, command, args }) => {
     return m.reply('╭── ✦ *PI AI* ✦\n• Mohon tunggu sebentar, pesan sebelumnya masih diproses.\n╰━━━━━━━━━━━━━━━━━━━━━━━');
   }
 
+  reserveFeatureLimit(m);
   processingChats.add(m.chat);
   await conn.sendPresenceUpdate('composing', m.chat);
 
@@ -130,7 +132,7 @@ let handler = async (m, { conn, text, usedPrefix, command, args }) => {
     }
 
     const formatted = formatWhatsAppText(response.text);
-    await m.reply(formatted);
+    await sendFeatureResult(m, () => m.reply(formatted));
 
   } catch (err) {
     console.error('[PI AI ERROR]', err);
@@ -153,6 +155,7 @@ handler.before = async (m, { conn }) => {
 
   const prefixRegex = /^[°•π÷×¶∆£¢€¥®™+✓_=|~!?@#%^&.©^]/;
   if (m.text && !prefixRegex.test(m.text)) {
+    reserveFeatureLimit(m);
     processingChats.add(m.chat);
     await conn.sendPresenceUpdate('composing', m.chat);
 
@@ -169,7 +172,7 @@ handler.before = async (m, { conn }) => {
           setUserSession(senderLID, response.cookie);
         }
         const formatted = formatWhatsAppText(response.text);
-        await m.reply(formatted);
+        await sendFeatureResult(m, () => m.reply(formatted));
       }
     } catch (error) {
       console.error('[PI AI AUTO-REPLY ERROR]', error);
@@ -183,5 +186,7 @@ handler.before = async (m, { conn }) => {
 handler.help = ['pi *teks*'];
 handler.tags = ['ai'];
 handler.command = /^(pi|piai)$/i;
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler;

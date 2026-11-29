@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import axios from 'axios'
 
 const BRAT_APIS = [
@@ -42,6 +43,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         )
     }
 
+    reserveFeatureLimit(m);
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
 
     try {
@@ -64,5 +66,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 handler.help    = ['brat *teks*']
 handler.tags    = ['sticker']
 handler.command = /^brat$/i
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

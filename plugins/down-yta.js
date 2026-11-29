@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
@@ -212,6 +213,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
     if (!/(?:youtube\.com|youtu\.be)/i.test(url)) return m.reply('URL tidak valid. Pastikan link dari YouTube atau YouTube Music.');
 
+    reserveFeatureLimit(m);
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
     const loadMsg = await m.reply('_Sedang memproses link dan mengunduh audio YouTube..._');
 
@@ -379,7 +381,8 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 handler.help    = ['ytmp3 *url*'];
 handler.tags    = ['downloader'];
 handler.command = /^(ytmp3|yta)$/i;
-handler.limit   = false;
+handler.limit = 1;
+handler.limitOnSuccess = true;
 handler.timeout = 180000;
 
 export default handler;

@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import axios from 'axios'
 import sharp from 'sharp'
 import {
@@ -810,6 +811,7 @@ handler.before = async function (m, { conn, usedPrefix, isAdmin, isOwner }) {
     activeChats.add(m.chat)
     const safetyTimer = setTimeout(() => activeChats.delete(m.chat), 60000)
 
+    reserveFeatureLimit(m);
     await m.react?.('⏳').catch(() => {})
 
     try {
@@ -843,5 +845,7 @@ handler.before = async function (m, { conn, usedPrefix, isAdmin, isOwner }) {
 handler.help = ['autodownload <on/off>']
 handler.tags = ['downloader']
 handler.command = /^(autodownload|autodl)$/i
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

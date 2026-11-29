@@ -1,3 +1,4 @@
+import { sendFeatureResult, reserveFeatureLimit } from '../function/core/feature-limit.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -303,6 +304,7 @@ let handler = async (m, { conn, text, usedPrefix, command, isOwner }) => {
             );
         }
 
+        reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '🎨', key: m.key } });
         const waitMsg = await m.reply('_Sedang membuat gambar via Gemini AI..._');
 
@@ -353,6 +355,7 @@ let handler = async (m, { conn, text, usedPrefix, command, isOwner }) => {
             ? text.replace(/^--edit\s*/i, '').trim()
             : (text ? text.trim() : 'Enhance and modify this image');
 
+        reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '🎨', key: m.key } });
         const waitMsg = await m.reply('_Sedang memproses modifikasi gambar dengan Gemini..._');
 
@@ -390,6 +393,7 @@ let handler = async (m, { conn, text, usedPrefix, command, isOwner }) => {
 
     if (isFile || cmd === 'gfile' || cmd === 'geminifile') {
         const prompt = text ? text.trim() : 'Jelaskan dan analisis isi file ini secara mendalam.';
+        reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '📄', key: m.key } });
         const waitMsg = await m.reply(`_Membaca & menganalisis file "${fileName}" via Gemini AI..._`);
 
@@ -404,7 +408,8 @@ let handler = async (m, { conn, text, usedPrefix, command, isOwner }) => {
 
             await conn.sendMessage(m.chat, { delete: waitMsg.key }).catch(() => {});
             await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
-            await conn.reply(m.chat, formatText(res.reply) || 'AI tidak menghasilkan analisis untuk file tersebut.', m);
+            if (!res.reply) throw new Error('AI tidak menghasilkan analisis untuk file tersebut.');
+            await sendFeatureResult(m, () => conn.reply(m.chat, formatText(res.reply), m));
         } catch (e) {
             console.error('[GEMINI-FILE ERROR]', e);
             await conn.sendMessage(m.chat, { delete: waitMsg.key }).catch(() => {});
@@ -426,6 +431,7 @@ let handler = async (m, { conn, text, usedPrefix, command, isOwner }) => {
         }
 
         const prompt = text ? text.trim() : 'Jelaskan gambar ini secara detail.';
+        reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '💭', key: m.key } });
         const waitMsg = await m.reply('_Menganalisis gambar via Gemini Vision..._');
 
@@ -440,7 +446,8 @@ let handler = async (m, { conn, text, usedPrefix, command, isOwner }) => {
 
             await conn.sendMessage(m.chat, { delete: waitMsg.key }).catch(() => {});
             await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
-            return conn.reply(m.chat, formatText(res.reply) || 'AI tidak memberikan respon.', m);
+            if (!res.reply) throw new Error('AI tidak memberikan respon.');
+            return sendFeatureResult(m, () => conn.reply(m.chat, formatText(res.reply), m));
         } catch (e) {
             console.error('[GEMINI-VISION ERROR]', e);
             await conn.sendMessage(m.chat, { delete: waitMsg.key }).catch(() => {});
@@ -469,6 +476,7 @@ let handler = async (m, { conn, text, usedPrefix, command, isOwner }) => {
         const needSourceCode = isOwner && detectSourceCodeRequest(text);
         const systemPrompt = isOwner ? OWNER_PROMPT : USER_PROMPT;
 
+        reserveFeatureLimit(m);
         await conn.sendPresenceUpdate('composing', m.chat);
         await conn.sendMessage(m.chat, { react: { text: '💭', key: m.key } });
 
@@ -545,13 +553,13 @@ let handler = async (m, { conn, text, usedPrefix, command, isOwner }) => {
         await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
 
         if (buttons.length > 0) {
-            await sendButtons(conn, m.chat, {
+            await sendFeatureResult(m, () => sendButtons(conn, m.chat, {
                 text: finalResponse,
                 footer: 'Klik tombol di bawah untuk menyalin kode.',
                 buttons
-            }, { quoted: m });
+            }, { quoted: m }));
         } else {
-            await conn.reply(m.chat, finalResponse, m);
+            await sendFeatureResult(m, () => conn.reply(m.chat, finalResponse, m));
         }
 
     } catch (e) {
@@ -564,5 +572,7 @@ let handler = async (m, { conn, text, usedPrefix, command, isOwner }) => {
 handler.help = ['gemini *teks/prompt*'];
 handler.tags = ['ai'];
 handler.command = /^(joy|ai|gemini|geminiweb|gweb|gimg|geminiimg|gimg2img|gvision|geminivision|gfile|geminifile|setgeminicookie|geminireset)$/i;
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler;

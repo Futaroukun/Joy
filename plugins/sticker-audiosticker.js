@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import { proto } from '@whiskeysockets/baileys'
 import {
     randomBytes,
@@ -229,6 +230,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     }
     sessions.delete(key)
 
+    reserveFeatureLimit(m);
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
 
     try {
@@ -333,5 +335,7 @@ handler.before = async (m, { conn, usedPrefix, command }) => {
 handler.help = ['audiosticker *(reply audio)*']
 handler.tags = ['sticker']
 handler.command = /^(audiosticker|saudio|stikeraudio|stickeraudio)$/i
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

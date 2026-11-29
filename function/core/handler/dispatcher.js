@@ -1,3 +1,4 @@
+import { createFeatureLimitContext } from '../feature-limit.js';
 import path from "path";
 import { getCommandCooldown, checkCooldown, setCooldown, isCooldownNotified, setCooldownNotified } from '../../events/cooldown.js';
 import { checkFiles } from '../../events/guard.js';
@@ -186,7 +187,7 @@ export function checkPermissionGuards(plugin, m, conn, ctx = {}) {
         return { passed: false, reason: 'premium' };
     }
 
-    if (plugin.limit && !isPremium && !isOwner) {
+    if (plugin.limit && !plugin.limitOnSuccess && !isPremium && !isOwner) {
         const requiredLimit = typeof plugin.limit === 'number' ? plugin.limit : 1;
         if ((userDb?.limit || 0) < requiredLimit) {
             if (typeof global.dFail === 'function') global.dFail("limit", m, conn);
@@ -277,13 +278,20 @@ export async function executeBeforeHooks(conn, m, pluginIndex, ctx) {
 
         const beforeCommand = noPrefix.trim().split(/\s+/)[0] || "";
         const __filename = path.join(pluginsDir, name);
+        const limitContext = plugin.limitOnSuccess
+            ? createFeatureLimitContext(conn, m, {
+                userDb: ctx.userDb || user,
+                userId: ctx.senderLID || m.sender,
+                isOwner,
+                isPremium
+            }) : { conn, m };
         try {
             if (
-                await plugin.before.call(conn, m, {
+                await plugin.before.call(limitContext.conn, limitContext.m, {
                     match,
                     usedPrefix: _usedPrefix,
                     command: beforeCommand,
-                    conn,
+                    conn: limitContext.conn,
                     participants,
                     groupMetadata,
                     user,
@@ -305,7 +313,10 @@ export async function executeBeforeHooks(conn, m, pluginIndex, ctx) {
             )
                 continue;
         } catch (e) {
-            console.error('Plugin before error:', e);
+            if (e.code === 'FEATURE_LIMIT') await m.reply(e.message);
+            else console.error('Plugin before error:', e);
+        } finally {
+            limitContext.finish?.();
         }
     }
 }
@@ -375,10 +386,10 @@ export async function dispatchCommand(conn, m, pluginIndex, ctx) {
                 usedPrefix = (match[0] && typeof match[0][0] === "string") ? match[0][0] : "";
                 noPrefix = usedPrefix ? m.text.slice(usedPrefix.length) : m.text;
                 let trimmed = noPrefix.trim();
-                let spaceIdx = trimmed.indexOf(' ');
+                let spaceIdx = trimmed.search(/\s/);
                 command = (spaceIdx === -1 ? trimmed : trimmed.slice(0, spaceIdx)).replace(/[\u200B-\u200D\uFEFF\u200E\u200F]/g, '').toLowerCase();
                 text = spaceIdx === -1 ? '' : trimmed.slice(spaceIdx + 1).trim();
-                _args = noPrefix.trim().split(` `).slice(1);
+                _args = noPrefix.trim().split(/\s+/).slice(1);
                 args = text ? text.split(/\s+/) : [];
 
                 targetEntry = item;
@@ -391,10 +402,10 @@ export async function dispatchCommand(conn, m, pluginIndex, ctx) {
     if (!targetEntry && isCommand && usedPrefix && m.text) {
         noPrefix = m.text.slice(usedPrefix.length);
         let trimmed = noPrefix.trim();
-        let spaceIdx = trimmed.indexOf(' ');
+        let spaceIdx = trimmed.search(/\s/);
         command = (spaceIdx === -1 ? trimmed : trimmed.slice(0, spaceIdx)).replace(/[\u200B-\u200D\uFEFF\u200E\u200F]/g, '').toLowerCase();
         text = spaceIdx === -1 ? '' : trimmed.slice(spaceIdx + 1).trim();
-        _args = noPrefix.trim().split(` `).slice(1);
+        _args = noPrefix.trim().split(/\s+/).slice(1);
         args = text ? text.split(/\s+/) : [];
 
         targetEntry = matchPluginCommand(command, pluginIndex);
@@ -470,7 +481,7 @@ export async function dispatchCommand(conn, m, pluginIndex, ctx) {
               return true;
             }
 
-            if (plugin.limit && !isPremium && !isOwner && userDb) {
+            if (plugin.limit && !plugin.limitOnSuccess && !isPremium && !isOwner && userDb) {
                 const requiredLimit = typeof plugin.limit === 'number' ? plugin.limit : 1;
                 if ((userDb.limit || 0) < requiredLimit) {
                     if (typeof global.dFail === 'function') global.dFail('limit', m, conn);
@@ -532,7 +543,18 @@ export async function dispatchCommand(conn, m, pluginIndex, ctx) {
 
             try {
                 const pluginTimeoutMs = typeof plugin.timeout === 'number' ? plugin.timeout : (plugin.timeout === false ? 0 : 60000);
-                const runPlugin = Promise.resolve(plugin.call(conn, m, extra));
+                const limitContext = plugin.limitOnSuccess
+                    ? createFeatureLimitContext(conn, m, {
+                        userDb,
+                        userId: senderLID || m.sender,
+                        isOwner,
+                        isPremium,
+                        signal: controller.signal
+                    }) : { conn, m };
+                extra.conn = limitContext.conn;
+                const runPlugin = Promise.resolve()
+                    .then(() => plugin.call(limitContext.conn, limitContext.m, extra))
+                    .finally(() => limitContext.finish?.());
                 await (pluginTimeoutMs > 0 ? withTimeout(runPlugin, pluginTimeoutMs, `Waktu eksekusi plugin melebihi batas (Timeout ${pluginTimeoutMs / 1000}s)`, {
                     onTimeout: error => {
                         releaseReservation = false;
@@ -555,6 +577,10 @@ export async function dispatchCommand(conn, m, pluginIndex, ctx) {
                 if (!isOwner) await checkAndSendAd(conn, m, extra);
             } catch (e) {
                 m.status = 'Failed';
+                if (e.code === 'FEATURE_LIMIT') {
+                    await m.reply(e.message);
+                    return true;
+                }
                 console.log('Plugin execution error:', e);
                 const userMsg = e.userMessage ||
                     `╭── ✦ *TERJADI KESALAHAN* ✦\n` +

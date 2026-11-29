@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import sharp from 'sharp';
 
 async function upscaleImage(buffer, multiplier = 2, quality = 92) {
@@ -80,6 +81,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         return m.reply('Format gambar tidak didukung. Harap gunakan format JPEG, PNG, atau WebP.');
     }
 
+    reserveFeatureLimit(m);
     const media = await q.download();
     if (!media) return m.reply('Gagal mengunduh media gambar.');
 
@@ -141,5 +143,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 handler.help    = ['gedein'];
 handler.tags    = ['tools'];
 handler.command = /^(gedein|scale|perbesar|resize)$/i;
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler;

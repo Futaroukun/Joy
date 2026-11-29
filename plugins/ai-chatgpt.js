@@ -1,3 +1,4 @@
+import { sendFeatureResult, reserveFeatureLimit } from '../function/core/feature-limit.js';
 import { ChatGPTClient, formatWA } from '../function/ai/chatgpt.js'
 
 const userSessions = new Map()
@@ -81,6 +82,7 @@ const handler = async (m, { conn, text, usedPrefix, command, args }) => {
         return m.reply(`Masukkan pertanyaan setelah perintah.\n\n*Contoh:* \`${usedPrefix + command} siapa penemu listrik?\``)
     }
 
+    reserveFeatureLimit(m);
     await conn.sendPresenceUpdate('composing', m.chat)
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
 
@@ -104,7 +106,7 @@ const handler = async (m, { conn, text, usedPrefix, command, args }) => {
         }
 
         await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } })
-        return m.reply(responseText)
+        return sendFeatureResult(m, () => m.reply(responseText))
 
     } catch (err) {
         console.error('[ChatGPT Error]', err)
@@ -121,6 +123,7 @@ const handler = async (m, { conn, text, usedPrefix, command, args }) => {
 handler.help = ['chatgpt *teks*']
 handler.tags    = ['ai']
 handler.command = /^(chatgpt|gpt|gptreset)$/i
-handler.limit   = false
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

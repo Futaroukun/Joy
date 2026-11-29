@@ -15,7 +15,9 @@ function loadData() {
         try {
             fs.mkdirSync(path.dirname(dbPath), { recursive: true })
             fs.writeFileSync(dbPath, JSON.stringify(initial, null, 2))
-        } catch (_) {}
+        } catch (e) {
+            throw new Error(`Penyimpanan redeem tidak tersedia: ${e.message}`)
+        }
         return initial
     }
     try {
@@ -25,14 +27,15 @@ function loadData() {
         return parsed
     } catch (e) {
         console.error('[REDEEM LOAD ERROR]', e.message)
-        return { codes: {} }
+        throw new Error(`Data redeem tidak dapat dibaca: ${e.message}`)
     }
 }
 
 function saveData(data) {
     try {
         fs.mkdirSync(path.dirname(dbPath), { recursive: true })
-        fs.writeFileSync(dbPath, JSON.stringify(data, null, 2))
+        fs.writeFileSync(`${dbPath}.tmp`, JSON.stringify(data, null, 2))
+        fs.renameSync(`${dbPath}.tmp`, dbPath)
         return true
     } catch (e) {
         console.error('[REDEEM SAVE ERROR]', e.message)
@@ -81,7 +84,7 @@ export function createCode({ code, rewards = {}, quota = 10, durationMs = 0, cre
     }
 
     data.codes[cleanCode] = newCode
-    saveData(data)
+    if (!saveData(data)) throw new Error('Kode redeem gagal disimpan.')
     return newCode
 }
 
@@ -91,7 +94,7 @@ export function deleteCode(code) {
     const data = loadData()
     if (!data.codes[cleanCode]) return false
     delete data.codes[cleanCode]
-    saveData(data)
+    if (!saveData(data)) throw new Error('Kode redeem gagal dihapus.')
     return true
 }
 
@@ -142,7 +145,9 @@ export function claimCode(code, userJid) {
         jid: userJid,
         time: now
     })
-    saveData(data)
+    if (!saveData(data)) {
+        return { success: false, status: 'SAVE_FAILED', message: 'Klaim gagal disimpan. Silakan coba lagi.' }
+    }
 
     const remainingQuota = Math.max(0, item.quota - item.claimed.length)
 

@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import {
     searchPixiv,
     getRanking,
@@ -270,6 +271,7 @@ handler.before = async (m, { conn }) => {
     if (!cacheEntry || index < 0 || index >= cacheEntry.data.length) return false
 
     const art = cacheEntry.data[index]
+    reserveFeatureLimit(m);
     deleteCache(m.chat, m.sender)
 
     const loadMsg = await m.reply(`_Mengambil detail & gambar (${art.title})..._`)
@@ -302,7 +304,8 @@ handler.before = async (m, { conn }) => {
 handler.help = ['pixiv *keyword/rank/user*']
 handler.tags    = ['internet']
 handler.command = /^(pixiv|pixivrank|pixivuser|pixivrelated)$/i
-handler.limit   = false
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler
 

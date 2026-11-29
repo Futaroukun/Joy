@@ -1,3 +1,4 @@
+import { sendFeatureResult, reserveFeatureLimit } from '../function/core/feature-limit.js';
 import fs from 'fs'
 import path from 'path'
 import defaultClient, { DeepSeek } from '../function/ai/deepseek.js'
@@ -97,6 +98,7 @@ const handler = async (m, { conn, text, usedPrefix, command, args, isOwner, isRO
             try { fs.unlinkSync(examplePath) } catch {}
         }
 
+        reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
         try {
             defaultClient.email = newEmail
@@ -173,6 +175,7 @@ const handler = async (m, { conn, text, usedPrefix, command, args, isOwner, isRO
         return m.reply(`Masukkan pertanyaan setelah perintah.\n\n*Contoh:* \`${usedPrefix + command} jelaskan mekanika kuantum\``)
     }
 
+    reserveFeatureLimit(m);
     await conn.sendPresenceUpdate('composing', m.chat)
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
 
@@ -203,7 +206,7 @@ const handler = async (m, { conn, text, usedPrefix, command, args, isOwner, isRO
         }
 
         await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } })
-        return m.reply(out)
+        return sendFeatureResult(m, () => m.reply(out))
 
     } catch (err) {
         console.error('[DeepSeek Plugin Error]', err)
@@ -220,6 +223,7 @@ const handler = async (m, { conn, text, usedPrefix, command, args, isOwner, isRO
 handler.help = ['deepseek *teks*']
 handler.tags    = ['ai']
 handler.command = /^(deepseek|ds|deepseekreset|dsreset|dsaccount|setds|deepseekaccount)$/i
-handler.limit   = false
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

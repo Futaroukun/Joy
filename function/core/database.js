@@ -17,6 +17,16 @@ let checkpointInterval = null;
 let saveDebounceTimer = null;
 const dirtyEntries = new Map();
 const saveStatements = {};
+let saveRetryCount = 0;
+const MAX_SAVE_RETRIES = 3;
+
+function scheduleFlush(delay = 1500) {
+    if (saveDebounceTimer || dbClosed) return;
+    saveDebounceTimer = setTimeout(() => {
+        saveDebounceTimer = null;
+        try { flushDirtyData(); } catch (_) {}
+    }, delay);
+}
 
 export function getSqlite() {
     return sqlite;
@@ -33,9 +43,9 @@ export function performCheckpoint(mode = 'PASSIVE') {
 }
 
 export function flushDirtyData() {
-    if (dbClosed || !sqlite || !sqlite.open || dirtyEntries.size === 0) return;
-    const entries = Array.from(dirtyEntries.values());
-    dirtyEntries.clear();
+    if (dirtyEntries.size === 0) return true;
+    if (dbClosed || !sqlite || !sqlite.open) throw new Error('Database SQLite tidak aktif; perubahan belum tersimpan.');
+    const entries = Array.from(dirtyEntries.entries());
 
     try {
         const batchWrite = sqlite.transaction((items) => {
@@ -62,9 +72,19 @@ export function flushDirtyData() {
                 }
             }
         });
-        batchWrite(entries);
+        batchWrite(entries.map(([, item]) => item));
+        for (const [key, item] of entries) {
+            if (dirtyEntries.get(key) === item) dirtyEntries.delete(key);
+        }
+        saveRetryCount = 0;
+        return true;
     } catch (e) {
         console.error('[SQLITE BATCH ERROR]:', e.message);
+        if (saveRetryCount < MAX_SAVE_RETRIES) {
+            saveRetryCount++;
+            scheduleFlush(1500 * 2 ** (saveRetryCount - 1));
+        }
+        throw e;
     }
 }
 
@@ -73,7 +93,7 @@ export function flushDatabase() {
         clearTimeout(saveDebounceTimer);
         saveDebounceTimer = null;
     }
-    flushDirtyData();
+    return flushDirtyData();
 }
 
 export function saveData(table, jid) {
@@ -102,12 +122,8 @@ export function saveData(table, jid) {
         const key = `${table}:${jid}`;
         dirtyEntries.set(key, { table, jid });
 
-        if (!saveDebounceTimer) {
-            saveDebounceTimer = setTimeout(() => {
-                saveDebounceTimer = null;
-                flushDirtyData();
-            }, 1500);
-        }
+        saveRetryCount = 0;
+        scheduleFlush();
     } catch (e) {
         console.error(`[SQLITE ERROR] ${table} (${jid}):`, e.message);
     }
@@ -458,7 +474,7 @@ export function initDailyLimitResetCron() {
             let count = 0;
             const updates = [];
             const jids = Object.keys(users);
-            const DAILY_LIMIT = 25;
+            const DAILY_LIMIT = 50;
             for (const jid of jids) {
                 const user = users[jid];
                 if (user && !user.premium && user.limit !== Infinity && typeof user.limit === 'number' && user.limit < DAILY_LIMIT) {
@@ -506,7 +522,6 @@ export function initDailyLimitResetCron() {
 
 export function closeDatabase() {
     flushDatabase();
-    dbClosed = true;
     if (checkpointInterval) {
         clearInterval(checkpointInterval);
         checkpointInterval = null;
@@ -515,6 +530,7 @@ export function closeDatabase() {
         if (sqlite && sqlite.open) {
             performCheckpoint('TRUNCATE');
             sqlite.close();
+            dbClosed = true;
         }
     } catch (_) {}
 }

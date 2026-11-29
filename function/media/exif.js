@@ -5,6 +5,41 @@ const { Image } = webpmux
 import tmpManager from '../core/safe-tmp.js'
 import { mediaTaskLimit } from '../core/queue.js'
 
+function saveWebp(command, output) {
+    return new Promise((resolve, reject) => {
+        let settled = false
+        let timedOut = false
+        const finish = (error) => {
+            if (settled) return
+            settled = true
+            clearTimeout(timer)
+            command.removeListener('end', onEnd)
+            if (!timedOut) {
+                command.removeListener('start', onStart)
+                command.removeListener('error', onError)
+            }
+            if (error) reject(error)
+            else resolve()
+        }
+        const onEnd = () => finish()
+        const onError = (error) => {
+            command.removeListener('start', onStart)
+            finish(error)
+        }
+        const onStart = () => {
+            if (timedOut) command.kill('SIGKILL')
+        }
+        const timer = setTimeout(() => {
+            timedOut = true
+            try { command.kill('SIGKILL') } catch (_) {}
+            finish(new Error('FFmpeg timed out after 60s'))
+        }, 60_000)
+        command.once('error', onError).once('end', onEnd).once('start', onStart)
+        try { command.save(output) }
+        catch (error) { finish(error) }
+    })
+}
+
 /**
  * Validasi Buffer
  */
@@ -26,20 +61,16 @@ async function imageToWebp(media) {
             tmpFileIn = await tmpManager.writeBuffer(media, '.png')
             
             tmpFileOut = tmpFileIn.replace(/\.png$/, '.webp')
+            tmpManager.trackFile(tmpFileOut)
 
-            await new Promise((resolve, reject) => {
-                ffmpeg(tmpFileIn)
-                    .on("error", reject)
-                    .on("end", () => resolve(true))
+            await saveWebp(ffmpeg(tmpFileIn)
                     .addOutputOptions([
                         "-vcodec", "libwebp",
                         "-vf",
                         "scale='min(512,iw)':'min(512,ih)':force_original_aspect_ratio=decrease,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000,setsar=1",
                         "-q:v", "80" 
                     ])
-                    .toFormat("webp")
-                    .save(tmpFileOut)
-            })
+                    .toFormat("webp"), tmpFileOut)
 
             if (!existsSync(tmpFileOut)) throw new Error('FFmpeg gagal: File output WebP tidak terbentuk')
             
@@ -68,11 +99,9 @@ async function videoToWebp(media) {
         try {
             tmpFileIn = await tmpManager.writeBuffer(media, '.mp4')
             tmpFileOut = tmpFileIn.replace(/\.mp4$/, '.webp')
+            tmpManager.trackFile(tmpFileOut)
 
-            await new Promise((resolve, reject) => {
-                ffmpeg(tmpFileIn)
-                    .on("error", reject)
-                    .on("end", () => resolve(true))
+            await saveWebp(ffmpeg(tmpFileIn)
                     .addOutputOptions([
                         "-vcodec", "libwebp",
                         "-vf",
@@ -87,9 +116,7 @@ async function videoToWebp(media) {
                         "-lossless", "0",
                         "-compression_level", "6"
                     ])
-                    .toFormat("webp")
-                    .save(tmpFileOut)
-            })
+                    .toFormat("webp"), tmpFileOut)
 
             if (!existsSync(tmpFileOut)) throw new Error('FFmpeg Video gagal: File output tidak terbentuk')
             
@@ -132,6 +159,7 @@ async function writeExif(media, metadata) {
         
         const dummyPath = await tmpManager.writeBuffer(Buffer.from('dummy'), '.tmp')
         tmpFileOut = dummyPath.replace('.tmp', '.webp')
+        tmpManager.trackFile(tmpFileOut)
         
         tmpManager.deleteFile(dummyPath)
         

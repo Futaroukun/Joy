@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import fetch from 'node-fetch';
 import FormData from 'form-data';
 import { JSDOM } from 'jsdom';
@@ -18,6 +19,7 @@ let handler = async (m, { conn, usedPrefix, command }) => {
         `Pastikan reply stiker lalu ketik \`${usedPrefix + command}\``
     )
 
+    reserveFeatureLimit(m);
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
 
     try {
@@ -66,6 +68,8 @@ let handler = async (m, { conn, usedPrefix, command }) => {
 handler.help    = ['toimg *reply stiker*']
 handler.tags    = ['sticker']
 handler.command = /^(toimg|tovid|tovideo)$/i
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler
 

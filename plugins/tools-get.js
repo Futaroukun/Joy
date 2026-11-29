@@ -1,5 +1,10 @@
 import fetch from 'node-fetch'
 import https from 'https'
+import http from 'http'
+import { lookup } from 'dns/promises'
+import { BlockList, isIP } from 'net'
+import { Transform } from 'stream'
+import { randomUUID } from 'crypto'
 import mime from 'mime-types'
 import { createReadStream, createWriteStream, unlinkSync, existsSync, statSync } from 'fs'
 import { join, basename } from 'path'
@@ -18,7 +23,46 @@ const CFG = {
     ]
 }
 
-const httpsAgent = new https.Agent({ rejectUnauthorized: false, keepAlive: true })
+const privateIPv4 = new BlockList()
+for (const [address, prefix] of [
+    ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8],
+    ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24],
+    ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24],
+    ['224.0.0.0', 4], ['240.0.0.0', 4]
+]) privateIPv4.addSubnet(address, prefix, 'ipv4')
+const publicIPv6 = new BlockList()
+publicIPv6.addSubnet('2000::', 3, 'ipv6')
+const reservedIPv6 = new BlockList()
+reservedIPv6.addSubnet('2001:db8::', 32, 'ipv6')
+
+function isPrivateAddress(address) {
+    return isIP(address) === 4 ? privateIPv4.check(address, 'ipv4')
+        : isIP(address) === 6 ? !publicIPv6.check(address, 'ipv6') || reservedIPv6.check(address, 'ipv6') : true
+}
+
+function validateTarget(value, isOwner) {
+    const url = new URL(value)
+    if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Hanya URL HTTP/HTTPS yang didukung.')
+    const host = url.hostname.replace(/^\[|\]$/g, '')
+    if (!isOwner && (/^(localhost|.*\.localhost|.*\.local)$/i.test(host) || (isIP(host) && isPrivateAddress(host)))) {
+        throw new Error('Alamat host lokal / private network hanya dapat diakses oleh Owner.')
+    }
+    return url
+}
+
+function publicLookup(hostname, options, callback) {
+    const opts = typeof options === 'number' ? { family: options } : options || {}
+    lookup(hostname, { ...opts, all: true }).then(addresses => {
+        if (!addresses.length || addresses.some(item => isPrivateAddress(item.address))) {
+            throw new Error('Alamat host lokal / private network hanya dapat diakses oleh Owner.')
+        }
+        if (opts.all) callback(null, addresses)
+        else callback(null, addresses[0].address, addresses[0].family)
+    }).catch(error => callback(error))
+}
+
+const publicHttpAgent = new http.Agent({ keepAlive: true, lookup: publicLookup })
+const publicHttpsAgent = new https.Agent({ keepAlive: true, lookup: publicLookup })
 
 const rand = arr => arr[Math.floor(Math.random() * arr.length)]
 const esc = s => s ? String(s).replace(/[*`~>]/g, '') : ''
@@ -80,28 +124,48 @@ function parseHTML(html, url) {
 }
 
 async function smartFetch(url, options = {}) {
-    const { method = 'GET', ignoreSSL = true } = options
+    const { method = 'GET', isOwner = false, signal } = options
     for (let i = 0; i < CFG.retries; i++) {
         const ctrl = new AbortController()
+        const abort = () => ctrl.abort(signal?.reason)
+        if (signal?.aborted) abort()
+        else signal?.addEventListener('abort', abort, { once: true })
         const timer = setTimeout(() => ctrl.abort(), CFG.timeout)
-        try {
-            const res = await fetch(url, {
-                method,
-                signal: ctrl.signal,
-                headers: {
-                    'User-Agent': rand(CFG.ua),
-                    'Accept': '*/*'
-                },
-                redirect: 'follow',
-                agent: url.startsWith('https') ? (ignoreSSL ? httpsAgent : undefined) : undefined
-            })
+        const dispose = () => {
             clearTimeout(timer)
-            const cl = +res.headers.get('content-length') || 0
-            if (cl > CFG.maxSize) throw new Error(`Ukuran file melebihi batas maksimal (${fmtSize(cl)} > ${fmtSize(CFG.maxSize)})`)
+            signal?.removeEventListener('abort', abort)
+        }
+        let res
+        try {
+            let target = validateTarget(url, isOwner)
+            for (let redirects = 0; ; redirects++) {
+                res = await fetch(target.href, {
+                    method,
+                    signal: ctrl.signal,
+                    size: CFG.maxSize,
+                    headers: { 'User-Agent': rand(CFG.ua), 'Accept': '*/*' },
+                    redirect: 'manual',
+                    agent: isOwner ? undefined : target.protocol === 'https:' ? publicHttpsAgent : publicHttpAgent
+                })
+                const location = res.headers.get('location')
+                if (![301, 302, 303, 307, 308].includes(res.status) || !location) break
+                res.body?.destroy()
+                if (redirects >= 5) throw new Error('Terlalu banyak pengalihan URL.')
+                target = validateTarget(new URL(location, target).href, isOwner)
+            }
+            const size = Number(res.headers.get('content-length')) || 0
+            if (size > CFG.maxSize) throw new Error('Ukuran file melebihi batas maksimal 100 MB.')
+            if (method === 'HEAD' || !res.body) dispose()
+            else {
+                res.body.once('end', dispose)
+                res.body.once('close', dispose)
+                res.body.once('error', dispose)
+            }
             return res
         } catch (err) {
-            clearTimeout(timer)
-            if (err.name === 'AbortError') throw new Error('Waktu permintaan habis (Request Timeout).')
+            res?.body?.destroy()
+            dispose()
+            if (ctrl.signal.aborted) throw new Error('Waktu permintaan habis atau proses dibatalkan.')
             if (i === CFG.retries - 1) throw err
             await new Promise(r => setTimeout(r, 600 * (i + 1)))
         }
@@ -111,10 +175,17 @@ async function smartFetch(url, options = {}) {
 async function streamFileToChat(conn, chat, res, ct, url, quoted) {
     const ext = mime.extension(ct) || ct.split(';')[0].split('/').pop() || 'bin'
     const fileName = getFilename(res, url, ext)
-    const tmp = join(tmpdir(), `get_${Date.now()}.${ext}`)
+    const tmp = join(tmpdir(), `get_${randomUUID()}.${ext}`)
     
     try {
-        await pipeline(res.body, createWriteStream(tmp))
+        let received = 0
+        const limiter = new Transform({
+            transform(chunk, encoding, callback) {
+                received += chunk.length
+                callback(received > CFG.maxSize ? new Error('Ukuran file melebihi batas maksimal 100 MB.') : null, chunk)
+            }
+        })
+        await pipeline(res.body, limiter, createWriteStream(tmp))
         const fileSize = existsSync(tmp) ? statSync(tmp).size : 0
         const cap =
             `╭── ✦ *WEB FETCHER* ✦\n` +
@@ -144,7 +215,7 @@ async function streamFileToChat(conn, chat, res, ct, url, quoted) {
     }
 }
 
-let handler = async (m, { conn, text, usedPrefix, command, args, isOwner }) => {
+let handler = async (m, { conn, text, usedPrefix, command, args, isOwner, signal }) => {
     if (!text) {
         return m.reply(
             `╭── ✦ *WEB FETCHER* ✦\n` +
@@ -153,7 +224,7 @@ let handler = async (m, { conn, text, usedPrefix, command, args, isOwner }) => {
             `• *Pilihan Opsi:*\n` +
             `  › \`--head\` : Cek header HTTP tanpa download body\n` +
             `  › \`--raw\`  : Paksa kirim output sebagai dokumen mentah\n` +
-            `  › \`--ssl\`  : Verifikasi ketat SSL sertifikat\n\n` +
+            `  › \`--ssl\`  : Verifikasi SSL aktif secara default\n\n` +
             `• *Contoh:*\n` +
             `  › \`${usedPrefix + command} https://api.github.com/users/octocat\`\n` +
             `  › \`${usedPrefix + command} https://example.com --head\`\n` +
@@ -165,7 +236,6 @@ let handler = async (m, { conn, text, usedPrefix, command, args, isOwner }) => {
 
     const isHead = args.includes('--head')
     const isForceRaw = args.includes('--raw')
-    const strictSSL = args.includes('--ssl')
 
     const cleanArgs = args.filter(a => !a.startsWith('--'))
     let targetUrl = cleanArgs[0] || text.trim().split(/\s+/)[0]
@@ -175,15 +245,9 @@ let handler = async (m, { conn, text, usedPrefix, command, args, isOwner }) => {
     }
 
     try {
-        const parsedUrl = new URL(targetUrl)
-        const isLocalHost = /^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.|\[::1\])$/i.test(parsedUrl.hostname)
-        if (isLocalHost && !isOwner) {
-            await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } })
-            return m.reply('*Akses Ditolak:* Alamat host lokal / private network hanya dapat diakses oleh Owner.')
-        }
-    } catch {
-        await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } })
-        return m.reply('*Format URL Tidak Valid:* Pastikan menyertakan domain yang benar.')
+        validateTarget(targetUrl, isOwner)
+    } catch (error) {
+        return m.reply(`*URL Ditolak:* ${esc(error.message)}`)
     }
 
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
@@ -192,7 +256,8 @@ let handler = async (m, { conn, text, usedPrefix, command, args, isOwner }) => {
     try {
         res = await smartFetch(targetUrl, {
             method: isHead ? 'HEAD' : 'GET',
-            ignoreSSL: !strictSSL
+            isOwner,
+            signal
         })
     } catch (err) {
         await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } })
@@ -200,6 +265,7 @@ let handler = async (m, { conn, text, usedPrefix, command, args, isOwner }) => {
     }
 
     if (!res.ok) {
+        res.body?.destroy()
         await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } })
         return m.reply(
             `╭── ✦ *HTTP ERROR* ✦\n` +
@@ -210,6 +276,7 @@ let handler = async (m, { conn, text, usedPrefix, command, args, isOwner }) => {
     }
 
     if (isHead) {
+        res.body?.destroy()
         await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } })
         const headersList = []
         for (const [k, v] of res.headers.entries()) {
@@ -233,7 +300,11 @@ let handler = async (m, { conn, text, usedPrefix, command, args, isOwner }) => {
 
     if (isForceRaw || isMedia || isDoc) {
         await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } })
-        return streamFileToChat(conn, m.chat, res, ct || 'application/octet-stream', finalUrl, m)
+        try {
+            return await streamFileToChat(conn, m.chat, res, ct || 'application/octet-stream', finalUrl, m)
+        } catch (error) {
+            return m.reply(`*Gagal Mengambil Media:* ${esc(error.message)}`)
+        }
     }
 
     let rawText = ''
@@ -376,5 +447,6 @@ let handler = async (m, { conn, text, usedPrefix, command, args, isOwner }) => {
 handler.help    = ['get *<url>*']
 handler.tags    = ['tools']
 handler.command = /^(get|fetch|curl)$/i
+handler.timeout = 120000
 
 export default handler

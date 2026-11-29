@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 function decodeSnapSave(data) {
     function decode(h, u, n, t, e, r) {
         r = "";
@@ -65,6 +66,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         return m.reply('URL harus berasal dari Facebook.')
     }
 
+    reserveFeatureLimit(m);
     const loadingMsg = await m.reply('_Mengunduh video Facebook..._')
 
     try {
@@ -117,6 +119,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 handler.help    = ['facebook *url*']
 handler.tags    = ['downloader']
 handler.command = /^(facebook|fb|fbdl)$/i
-handler.limit   = false
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

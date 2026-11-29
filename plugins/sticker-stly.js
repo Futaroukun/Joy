@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import axios from 'axios'
 
 const cooldowns = new Map()
@@ -79,6 +80,7 @@ let handler = async (m, { conn, text, usedPrefix, command, isOwner }) => {
 
     if (text && (text.includes('sticker.ly/s/') || /^[a-zA-Z0-9_-]{5,8}$/.test(text.trim()))) {
         try {
+            reserveFeatureLimit(m);
             const res = await stly.detail(text.trim())
             const randomStickers = (res.stickers || [])
                 .sort(() => Math.random() - 0.5) 
@@ -152,5 +154,7 @@ let handler = async (m, { conn, text, usedPrefix, command, isOwner }) => {
 handler.help = ['stly *query/link*']
 handler.tags = ['sticker']
 handler.command = /^(stly|stickerly)$/i
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

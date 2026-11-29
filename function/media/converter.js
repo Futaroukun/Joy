@@ -35,6 +35,8 @@ async function ffmpeg(buffer, args, ext, ext2) {
 
             tmpOutput = tmpInput.replace(new RegExp(`\\.${ext}$`), `_out.${ext2}`)
 
+            tmpManager.trackFile(tmpOutput)
+
             console.log(`[FFMPEG] Running: ffmpeg -i ${tmpInput} ${args.join(' ')} ${tmpOutput}`)
 
             await new Promise((resolve, reject) => {

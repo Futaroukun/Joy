@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import {
     searchPinterest,
     downloadPinterest,
@@ -57,6 +58,7 @@ let handler = async (m, { usedPrefix, command, conn, text }) => {
 
     if (isPinterestUrl(rawInput)) {
         const cleanUrl = extractPinterestUrl(rawInput) || rawInput
+        reserveFeatureLimit(m);
         await m.react?.('⏳').catch(() => {})
 
         try {
@@ -157,6 +159,7 @@ let handler = async (m, { usedPrefix, command, conn, text }) => {
         return m.reply(`Tentukan kata kunci pencarian. Contoh: \`${usedPrefix + command} aesthetic wallpaper\``)
     }
 
+    reserveFeatureLimit(m);
     await m.react?.('⏳').catch(() => {})
 
     try {
@@ -231,7 +234,8 @@ let handler = async (m, { usedPrefix, command, conn, text }) => {
 handler.help    = ['pinterest']
 handler.tags    = ['internet']
 handler.command = /^(pin|pinterest|pindl)$/i
-handler.limit   = false
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler
 

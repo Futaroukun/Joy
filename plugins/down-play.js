@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -316,6 +317,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         `╰━━━━━━━━━━━━━━━━━━━━━━━`
     );
 
+    reserveFeatureLimit(m);
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
     const loadingMsg = await m.reply('_Sedang mencari dan menyiapkan audio YouTube..._');
 
@@ -530,7 +532,8 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 handler.help = ['play *judul/link*'];
 handler.tags    = ['downloader'];
 handler.command = /^(play|song|lagu|ytplay)$/i;
-handler.limit   = false;
+handler.limit = 1;
+handler.limitOnSuccess = true;
 handler.timeout = 180000;
 
 export default handler;

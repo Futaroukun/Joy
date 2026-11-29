@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import axios from 'axios';
 import { fileTypeFromBuffer } from 'file-type';
 import { sfile } from '../function/scrapers/sfile.js';
@@ -203,6 +204,7 @@ let handler = async (m, { conn, text, args, usedPrefix, command, isOwner }) => {
 
         await m.reply('_⚡ Memproses dan melewati halaman iklan Sfile..._');
         try {
+            reserveFeatureLimit(m);
             const info = await sfile.download(targetUrl);
 
             if (info.sizeBytes > 100 * 1024 * 1024) {
@@ -329,5 +331,7 @@ let handler = async (m, { conn, text, args, usedPrefix, command, isOwner }) => {
 handler.help = ['sfile *search/dl/up*']
 handler.tags    = ['downloader']
 handler.command = /^(sfile|sfilesearch|sfiledl|sfileup)$/i
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

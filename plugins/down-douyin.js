@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import axios from 'axios'
 
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
@@ -90,6 +91,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         )
     }
 
+    reserveFeatureLimit(m);
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {})
     const loadingMsg = await m.reply('_Mengunduh media Douyin, tunggu sebentar..._')
 
@@ -176,6 +178,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 handler.help = ['douyin *url*']
 handler.tags = ['downloader']
 handler.command = /^(douyin|dy|dydl)$/i
-handler.limit = false
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

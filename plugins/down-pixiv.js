@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import {
     extractArtworkId,
     getArtwork,
@@ -31,6 +32,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         targetPage = parseInt(args[1], 10)
     }
 
+    reserveFeatureLimit(m);
     const loadMsg = await m.reply(`_Mengambil detail artwork ${targetPage ? `(Halaman ${targetPage})` : ''}..._`)
 
     try {
@@ -67,6 +69,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 handler.help    = ['pixivdl *link/id*']
 handler.tags    = ['downloader']
 handler.command = /^(pixivdl|pixivdown|pdl)$/i
-handler.limit   = false
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

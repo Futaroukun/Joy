@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync, unlinkSync, statSync, readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { randomBytes } from 'crypto'
-import { tmpdir } from 'os'
 
 class SafeTmpManager {
     constructor() {
@@ -48,10 +47,7 @@ class SafeTmpManager {
                 throw new Error('File corrupt: 0 byte')
             }
 
-            this.activeFiles.set(filepath, {
-                created: Date.now(),
-                size: stats.size
-            })
+            this.trackFile(filepath)
 
             return filepath
 
@@ -61,6 +57,15 @@ class SafeTmpManager {
             }
             throw new Error(`Gagal menulis file: ${error.message}`)
         }
+    }
+
+    trackFile(filepath) {
+        this.activeFiles.set(filepath, { created: Date.now() })
+        return filepath
+    }
+
+    releaseFile(filepath) {
+        return this.activeFiles.delete(filepath)
     }
 
     readFile(filepath) {
@@ -79,6 +84,7 @@ class SafeTmpManager {
 
     deleteFile(filepath) {
         if (!filepath || !existsSync(filepath)) {
+            this.activeFiles.delete(filepath)
             return false
         }
 
@@ -96,11 +102,18 @@ class SafeTmpManager {
         if (!existsSync(this.tmpDir)) return 0
 
         const now = Date.now()
+        for (const [filepath, lease] of this.activeFiles) {
+            if (!existsSync(filepath) || now - lease.created > 24 * 60 * 60 * 1000) {
+                this.activeFiles.delete(filepath)
+            }
+        }
         const files = readdirSync(this.tmpDir)
         let deletedCount = 0
 
         for (const file of files) {
+            if (!/^tmp_\d+_[a-f0-9]{8}(?:_out)?(?:\.[^/]*)?$/.test(file)) continue
             const filepath = join(this.tmpDir, file)
+            if (this.activeFiles.has(filepath)) continue
 
             try {
                 const stats = statSync(filepath)
@@ -116,25 +129,6 @@ class SafeTmpManager {
 
         if (deletedCount > 0) {
             console.log(`[TMP] Cleanup: ${deletedCount} files deleted`)
-        }
-
-        const osTmp = tmpdir()
-        if (existsSync(osTmp) && osTmp !== this.tmpDir) {
-            try {
-                const osFiles = readdirSync(osTmp)
-                for (const file of osFiles) {
-                    if (/-(enc|original)$/.test(file) || /^(video|audio|image|document|sticker)/.test(file)) {
-                        const fp = join(osTmp, file)
-                        try {
-                            const st = statSync(fp)
-                            if (now - st.mtimeMs > maxAge) {
-                                unlinkSync(fp)
-                                deletedCount++
-                            }
-                        } catch {}
-                    }
-                }
-            } catch {}
         }
 
         return deletedCount
@@ -174,13 +168,15 @@ class SafeTmpManager {
         let deleted = 0
 
         for (const file of files) {
+            if (!/^tmp_\d+_[a-f0-9]{8}(?:_out)?(?:\.[^/]*)?$/.test(file)) continue
+            const filepath = join(this.tmpDir, file)
+            if (this.activeFiles.has(filepath)) continue
             try {
-                unlinkSync(join(this.tmpDir, file))
+                unlinkSync(filepath)
                 deleted++
             } catch {}
         }
 
-        this.activeFiles.clear()
         console.log(`[TMP] Force cleanup: ${deleted} files deleted`)
         return deleted
     }

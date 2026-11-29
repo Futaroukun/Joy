@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import moment from 'moment-timezone'
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {
@@ -12,6 +13,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } })
 
     try {
+        reserveFeatureLimit(m);
         const time = moment.tz('Asia/Jakarta').format('HH:mm')
         const url  = `https://brat.siputzx.my.id/iphone-quoted?time=${encodeURIComponent(time)}&messageText=${encodeURIComponent(text)}`
 
@@ -32,5 +34,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 handler.help    = ['iqc *teks*']
 handler.tags    = ['internet']
 handler.command = /^(iqc|iqchat|iphonechat)$/i
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

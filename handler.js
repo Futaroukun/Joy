@@ -87,8 +87,13 @@ export async function handler(chatUpdate) {
         console.error('Error pushing messages:', e);
     }
 
-    let m = chatUpdate.messages[chatUpdate.messages.length - 1];
-    if (!m) return;
+    for (const message of chatUpdate.messages) {
+        if (!message) continue;
+        await handleMessage.call(conn, message, chatUpdate);
+    }
+}
+
+async function handleMessage(m, chatUpdate) {
 
     try {
         m = (await smsg(this, m)) || m;
@@ -255,7 +260,7 @@ export async function handler(chatUpdate) {
         });
 
         // 7. Passive Chat EXP
-        handlePassiveExp(m, isCommand, user);
+        handlePassiveExp(m, isCommand, userDb);
 
         // 8. Persistensi database
         if (senderLID && global.db.data?.users?.[senderLID]) {

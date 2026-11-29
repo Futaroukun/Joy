@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import { writeExifImg, writeExifVid } from '../function/media/exif.js'
 import sharp from 'sharp'
 import fs from 'fs'
@@ -29,6 +30,7 @@ let handler = async (m, { conn, command, usedPrefix, text }) => {
                 return m.reply('Tidak ada gambar di dalam album ini yang bisa dijadikan stiker.')
             }
 
+            reserveFeatureLimit(m);
             await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
 
             let [packname, author] = (text || '').split(`|`)
@@ -112,6 +114,7 @@ let handler = async (m, { conn, command, usedPrefix, text }) => {
             }
         }
 
+        reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
 
         let media
@@ -200,5 +203,7 @@ let handler = async (m, { conn, command, usedPrefix, text }) => {
 handler.help = ['stiker']
 handler.tags = ['sticker']
 handler.command = /^(s|stiker|sticker)$/i
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import { toAudio, toPTT, ffmpeg } from '../function/media/converter.js';
 import { getAudioWaveform } from '@whiskeysockets/baileys';
 import fetch from 'node-fetch';
@@ -49,6 +50,7 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
             cleanText = langMatch[2].trim();
         }
 
+        reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '🗣️', key: m.key } });
 
         let pttResult;
@@ -96,6 +98,7 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
         );
     }
 
+    reserveFeatureLimit(m);
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
 
     let result;
@@ -176,5 +179,7 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
 handler.help = ['tovn *audio/video*']
 handler.tags    = ['tools']
 handler.command = /^(tovn|toptt|tomp3|toaudio|tts)$/i
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

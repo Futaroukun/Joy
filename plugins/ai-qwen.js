@@ -1,3 +1,4 @@
+import { sendFeatureResult, reserveFeatureLimit } from '../function/core/feature-limit.js';
 import { qwen } from '../function/ai/qwen.js';
 import tmpManager from '../function/core/safe-tmp.js';
 import fs from 'node:fs';
@@ -431,6 +432,7 @@ let handler = async (m, { conn, text, usedPrefix, command, args, isOwner, isROwn
     const isSession = command === 'qwensession';
     let loadingMsg = null;
     if (isSession) {
+        reserveFeatureLimit(m);
         await conn.sendPresenceUpdate('composing', m.chat);
     } else {
         loadingMsg = await m.reply(loadingText);
@@ -551,7 +553,7 @@ let handler = async (m, { conn, text, usedPrefix, command, args, isOwner, isROwn
 
         responseText += cleanResponse(result.response || 'Tidak ada respons.');
 
-        await conn.sendMessage(m.chat, { text: responseText }, { quoted: m });
+        await sendFeatureResult(m, () => conn.sendMessage(m.chat, { text: responseText }, { quoted: m }));
 
     } catch (error) {
         console.error(`[QWEN ERROR] ${error.message}`);
@@ -583,7 +585,8 @@ let handler = async (m, { conn, text, usedPrefix, command, args, isOwner, isROwn
 handler.help = ['qwen *pertanyaan*'];
 handler.tags    = ['ai'];
 handler.command = /^(qwen|qwenreset|qwenmodel)$/i;
-handler.limit   = false;
+handler.limit = 1;
+handler.limitOnSuccess = true;
 handler.requiredFiles = ['function/ai/qwen.js'];
 
 export default handler;

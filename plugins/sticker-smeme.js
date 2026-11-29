@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import { writeExifImg } from '../function/media/exif.js'
 import path from 'path'
 import fs from 'fs'
@@ -49,6 +50,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     const { createCanvas, loadImage } = canvasPkg
 
     try {
+        reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
 
         let imgBuffer
@@ -128,5 +130,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 handler.help    = ['smeme *atas | bawah*']
 handler.tags    = ['sticker']
 handler.command = /^(smeme|stickermeme)$/i
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

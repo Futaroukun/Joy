@@ -1,3 +1,4 @@
+import { sendFeatureResult, reserveFeatureLimit } from '../function/core/feature-limit.js';
 import { elin } from '../function/scrapers/elin.js';
 
 const userSessions = new Map();
@@ -76,6 +77,7 @@ let handler = async (m, { conn, text, usedPrefix, command, isOwner, isROwner }) 
     return m.reply('╭── ✦ *ELIN AI* ✦\n• Sesi percakapan berhasil direset. Chat berikutnya akan dimulai dari awal.\n╰━━━━━━━━━━━━━━━━━━━━━━━');
   }
 
+  reserveFeatureLimit(m);
   await conn.sendPresenceUpdate('composing', m.chat);
 
   try {
@@ -118,7 +120,7 @@ let handler = async (m, { conn, text, usedPrefix, command, isOwner, isROwner }) 
     const sessionFooter = currentChatId ? '› _Sesi berlanjut_' : '› _Sesi baru_';
     finalMessage += `\n\n${sessionFooter}`;
 
-    await conn.reply(m.chat, finalMessage, m);
+    await sendFeatureResult(m, () => conn.reply(m.chat, finalMessage, m));
 
   } catch (err) {
     console.error('[ELIN AI ERROR]', err);
@@ -135,5 +137,7 @@ let handler = async (m, { conn, text, usedPrefix, command, isOwner, isROwner }) 
 handler.help = ['elin *teks*'];
 handler.tags = ['ai'];
 handler.command = /^(elin|elinai)$/i;
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler;

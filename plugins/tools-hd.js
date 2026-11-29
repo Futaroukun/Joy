@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import axios from 'axios';
 import FormData from 'form-data';
 import sharp from 'sharp';
@@ -73,6 +74,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         scale = '2';
     }
 
+    reserveFeatureLimit(m);
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
     const loadingMsg = await m.reply(`_Memproses peningkatan kualitas gambar ${scale}x..._`);
 
@@ -195,5 +197,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 handler.help = ['hd *skala*']
 handler.tags    = ['tools']
 handler.command = /^(hd|hdr|remini|upscale)$/i
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import { writeExif } from '../function/media/exif.js'
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {
@@ -38,6 +39,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 
     if (!media) return m.reply('Gagal mengunduh stiker. Coba lagi.')
 
+    reserveFeatureLimit(m);
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
 
     let [packname, author] = (text || '').split('|')
@@ -59,5 +61,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 handler.help    = ['wm *pack|author*']
 handler.tags    = ['sticker']
 handler.command = /^(wm|watermark|take)$/i
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

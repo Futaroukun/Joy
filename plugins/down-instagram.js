@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
 
 const extractInstagramUrl = (text = '') => {
@@ -83,6 +84,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     )
   }
 
+  reserveFeatureLimit(m);
   const loadingMsg = await m.reply('_Memproses unduhan Instagram, tunggu sebentar..._')
 
   const deleteLoading = async () => {
@@ -156,6 +158,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 handler.help = ['instagram *url*']
 handler.tags = ['downloader']
 handler.command = /^(instagram|ig|igdl)$/i
-handler.limit = false
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

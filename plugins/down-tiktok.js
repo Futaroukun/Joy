@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import {
     downloadBuffer,
     remuxVideoFast,
@@ -30,6 +31,7 @@ let handler = async (m, { conn, text, usedPrefix, command, reportError }) => {
         return m.reply('Link tidak valid. Pastikan link berasal dari TikTok.')
     }
 
+    reserveFeatureLimit(m);
     let loadingMsg = await m.reply('_Memproses, tunggu sebentar..._')
 
     try {
@@ -348,5 +350,7 @@ let handler = async (m, { conn, text, usedPrefix, command, reportError }) => {
 handler.help = ['tiktok *url*']
 handler.tags = ['downloader']
 handler.command = /^(tiktok|tt)$/i
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

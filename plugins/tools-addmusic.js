@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import { promises as fsPromises } from 'fs';
 import { spawn, exec } from 'child_process';
 import { promisify } from 'util';
@@ -330,6 +331,7 @@ function checkIsHD(msg) {
 }
 
 async function handleRenderExecution(m, conn, session) {
+    reserveFeatureLimit(m);
     clearTimeout(session.timeout);
     sessions.delete(m.sender);
 
@@ -418,6 +420,7 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
     const parsed = parseModeAndStart(text || '');
 
     if ((isImage && directIsAudio) || (isAudio && directIsImage)) {
+        reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
         try {
             let imgBuf = isImage ? await q.download() : await m.download();
@@ -440,6 +443,7 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
     }
 
     if ((isVideo && directIsAudio) || (isAudio && directIsVideo)) {
+        reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
         try {
             let vidBuf = isVideo ? await q.download() : await m.download();
@@ -487,6 +491,7 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
     }
 
     if (isImage) {
+        reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
         try {
             const imgBuf = await q.download();
@@ -528,6 +533,7 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
     }
 
     if (isVideo) {
+        reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
         try {
             const vidBuf = await q.download();
@@ -570,6 +576,7 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
     }
 
     if (isAudio) {
+        reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
         try {
             const audBuf = await q.download();
@@ -659,6 +666,7 @@ handler.before = async (m, { conn }) => {
         }
 
         try {
+            reserveFeatureLimit(m);
             await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
             const audBuf = await q.download();
             if (!audBuf || audBuf.length === 0) throw new Error('Audio kosong');
@@ -715,6 +723,7 @@ handler.before = async (m, { conn }) => {
         }
 
         try {
+            reserveFeatureLimit(m);
             await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
             const mediaBuf = await q.download();
             if (!mediaBuf || mediaBuf.length === 0) throw new Error('File media kosong');
@@ -789,5 +798,7 @@ handler.before = async (m, { conn }) => {
 handler.help = ['addmusic *[opsi]*'];
 handler.tags = ['tools'];
 handler.command = /^(addmusic|bgm|videobgm|tovideomusic|editbgm|setaudio|fotobgm|photobgm)$/i;
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler;

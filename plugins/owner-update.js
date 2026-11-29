@@ -486,7 +486,8 @@ async function githubUpload({ isAuto = false, customMessage = '', isForce = fals
     const startTime = Date.now()
 
     try {
-        const repo    = await getRepoInfo()
+        const repo = await getRepoInfo()
+        await exec('node function/core/gen-update-manifest.js', { cwd: process.cwd(), timeout: 120000, maxBuffer: 1024 * 1024 })
         const changes = await getChanges()
 
         if (!changes.hasChanges) return {

@@ -1,3 +1,4 @@
+import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import fetch from 'node-fetch';
 import FormData from 'form-data';
 import crypto from 'crypto';
@@ -123,6 +124,7 @@ let handler = async (m, { conn, usedPrefix, command }) => {
         return m.reply('*Format Tidak Didukung*\n\nHarap gunakan format gambar JPEG, PNG, atau WebP.');
     }
 
+    reserveFeatureLimit(m);
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
     const loadingMsg = await m.reply('_Sedang memproses penghapusan watermark, mohon tunggu sebentar..._');
 
@@ -193,6 +195,7 @@ let handler = async (m, { conn, usedPrefix, command }) => {
 handler.help = ['removewm *reply gambar*']
 handler.tags    = ['tools']
 handler.command = /^(removewm|remwm|nowm)$/i
-handler.limit   = false
+handler.limit = 1;
+handler.limitOnSuccess = true;
 
 export default handler

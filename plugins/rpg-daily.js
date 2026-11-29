@@ -31,9 +31,11 @@ let handler = async (m, { conn, usedPrefix, command }) => {
         )
     }
 
-    const isPremium = user.premium === true
+    const hasPremiumExpiry = Number.isFinite(user.premiumDate) && user.premiumDate > 0
+    const isPremium = user.premium === true && (!hasPremiumExpiry || user.premiumDate > now)
+    const isPermanentPremium = isPremium && !hasPremiumExpiry
     const expReward = isPremium ? 3000 : 1500
-    const limitReward = isPremium ? 50 : 25
+    const limitReward = 20
     const coinReward = isPremium ? (Math.floor(Math.random() * 21) + 30) : (Math.floor(Math.random() * 16) + 10)
 
     const oldExp = user.exp || 0
@@ -43,6 +45,13 @@ let handler = async (m, { conn, usedPrefix, command }) => {
     user.limit = (user.limit || 0) + limitReward
     user.money = (user.money || 0) + coinReward
     user.lastdaily = now
+
+    const premiumBonus = !isPermanentPremium && Math.random() < 0.1
+    if (premiumBonus) {
+        const baseTime = isPremium ? user.premiumDate : now
+        user.premium = true
+        user.premiumDate = baseTime + cooldownTime
+    }
 
     const newProgress = getLevelProgress(user.exp)
     const isLevelUp = newProgress.level > oldProgress.level
@@ -84,6 +93,20 @@ let handler = async (m, { conn, usedPrefix, command }) => {
         message += `\n*HADIAH PENCAPAIAN GUILD!*\n` +
                    milestoneMessages.join('\n') + `\n`
     }
+
+    if (premiumBonus) {
+        const expiresAt = new Date(user.premiumDate).toLocaleString('id-ID', {
+            timeZone: 'Asia/Jakarta',
+            dateStyle: 'medium',
+            timeStyle: 'short'
+        })
+        message += `\n*BONUS PREMIUM*\n` +
+                   `• Kamu mendapat tambahan *1 hari premium*!\n` +
+                   `• Berlaku sampai: *${expiresAt} WIB*\n`
+    }
+
+    const userKey = global.db.data.users[senderLID] ? senderLID : m.sender
+    global.saveData?.('users', userKey)
 
     message += `\n> _Klaim berikutnya tersedia dalam 24 jam._`
 
