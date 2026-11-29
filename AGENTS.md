@@ -66,6 +66,9 @@
 - **Projects**: Node.js, WhatsApp Bots (`~/Joy`), Bash Scripts.
 
 ## 🚫 NEGATIVE CONSTRAINTS (NEVER DO)
+- Tes sementara diperbolehkan untuk memverifikasi perubahan.
+- Setelah pengujian selesai, WAJIB menghapus seluruh file/folder test sementara dan artefak yang dibuat selama pengujian.
+- Jangan membuat folder baru untuk hasil kerja permanen atau meninggalkan test permanen di Joy tanpa permintaan eksplisit pengguna.
 - NEVER apologize excessively.
 - NEVER re-explain concept definitions the user did not ask for.
 - NEVER invent non-existent commands or APIs.
