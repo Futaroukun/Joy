@@ -352,32 +352,67 @@ let handler = async (m, { conn, text, usedPrefix, isOwner, isROwner }) => {
             }
         }
 
+        const wrapValue = (value, maxLength = 30) => {
+            const words = String(value ?? '-').trim().split(/\s+/)
+            const lines = []
+            let line = ''
+
+            for (const word of words) {
+                if (!word) continue
+                if (word.length > maxLength) {
+                    if (line) lines.push(line)
+                    line = ''
+                    for (let i = 0; i < word.length; i += maxLength) {
+                        lines.push(word.slice(i, i + maxLength))
+                    }
+                } else if (!line) {
+                    line = word
+                } else if (`${line} ${word}`.length <= maxLength) {
+                    line += ` ${word}`
+                } else {
+                    lines.push(line)
+                    line = word
+                }
+            }
+
+            if (line) lines.push(line)
+            return lines.length ? lines : ['-']
+        }
+
         let caption = `*USER PROFILE*\n`
-        caption += `━━━━━━━━━━━━━━━━━━━━━━━\n\n`
+        caption += `──────────────\n\n`
 
-        caption += `╭── ✦ *INFO WHATSAPP* ✦\n`
-        caption += `│ • Nama Kontak: ${pushName}\n`
-        caption += `│ • Nomor: ${rawNumber ? `+${rawNumber}` : '-'}\n`
-        caption += `│ • Tag: @${rawNumber}\n`
-        caption += `│ • Bio: ${bioResult.text}\n`
-        caption += `│ • Update Bio: ${bioResult.date}\n`
-        caption += `╰━━━━━━━━━━━━━━━━━━━━━━━\n\n`
+        const addField = (label, value) => {
+            const lines = wrapValue(value)
+            caption += `│ ${label.padEnd(8)}: ${lines[0]}\n`
+            for (const line of lines.slice(1)) {
+                caption += `│ ${' '.repeat(8)}  ${line}\n`
+            }
+        }
 
-        caption += `╭── ✦ *INFO DATABASE & AKUN* ✦\n`
-        caption += `│ • Nama Terdaftar: ${user.register ? (user.name || dbName) : '-'}\n`
-        caption += `│ • Status: ${regStatus}\n`
-        caption += `│ • Tipe Akun: ${premStatus}\n`
-        caption += `│ • Serial Number: ${snDisplay}\n`
-        caption += `│ • Tanggal Lahir: ${user.register && user.birthdate ? user.birthdate : '-'}\n`
-        caption += `│ • Umur: ${user.register && user.age && user.age > 0 ? `${user.age} Tahun` : '-'}\n`
-        caption += `│ • Limit: ${limitDisplay}\n`
-        caption += `│ • Banned: ${user.banned ? 'Ya (Diblokir)' : 'Tidak'}\n`
-        caption += `│ • Terdaftar Pada: ${regDate}\n`
-        caption += `╰━━━━━━━━━━━━━━━━━━━━━━━\n\n`
+        caption += `╭─ *WHATSAPP*\n`
+        addField('Nama', pushName)
+        addField('Nomor', rawNumber ? `+${rawNumber}` : '-')
+        addField('Tag', `@${rawNumber}`)
+        addField('Bio', bioResult.text)
+        addField('Update', bioResult.date)
+        caption += `╰──────────────\n\n`
 
-        caption += `╭── ✦ *STATISTIK RPG & LEVEL* ✦\n`
-        caption += `│ • Level: ${level}\n`
-        caption += `│ • Role: ${role}\n`
+        caption += `╭─ *AKUN*\n`
+        addField('Nama', user.register ? (user.name || dbName) : '-')
+        addField('Status', regStatus)
+        addField('Tipe', premStatus)
+        addField('SN', snDisplay)
+        addField('Lahir', user.register && user.birthdate ? user.birthdate : '-')
+        addField('Umur', user.register && user.age && user.age > 0 ? `${user.age} Tahun` : '-')
+        addField('Limit', limitDisplay)
+        addField('Banned', user.banned ? 'Ya (Diblokir)' : 'Tidak')
+        addField('Daftar', regDate)
+        caption += `╰──────────────\n\n`
+
+        caption += `╭─ *RPG*\n`
+        addField('Level', level)
+        addField('Role', role)
         if (user.badge) {
             if (user.badgeExpire && user.badgeExpire > 0 && Date.now() > user.badgeExpire) {
                 user.badge = ''
@@ -386,25 +421,29 @@ let handler = async (m, { conn, text, usedPrefix, isOwner, isROwner }) => {
                 const sisaMs = user.badgeExpire - Date.now()
                 const sisaJam = Math.ceil(sisaMs / (1000 * 60 * 60))
                 const sisaLabel = sisaJam <= 24 ? `${sisaJam} Jam` : `${Math.ceil(sisaJam / 24)} Hari`
-                caption += `│ • Lencana: ${user.badge} (Trial: ${sisaLabel})\n`
+                addField('Lencana', user.badge)
+                addField('Status', 'Trial')
+                addField('Sisa', sisaLabel)
+                addField('Berakhir', moment(user.badgeExpire).tz('Asia/Jakarta').format('DD/MM/YYYY HH:mm [WIB]'))
             } else {
-                caption += `│ • Lencana: ${user.badge} (Permanen)\n`
+                addField('Lencana', user.badge)
+                addField('Status', 'Permanen')
             }
         }
-        caption += `│ • Total EXP: ${exp.toLocaleString('id-ID')} EXP\n`
-        caption += `│ • Dompet: ${formatCoins(user.money || 0)}\n`
-        caption += `│ • Progres Level: [${progress.bar}] ${progress.percent}%\n`
-        caption += `│ • Target Level ${level + 1}: ${progress.remainingExp.toLocaleString('id-ID')} EXP lagi\n`
-        caption += `╰━━━━━━━━━━━━━━━━━━━━━━━\n\n`
+        addField('EXP', `${exp.toLocaleString('id-ID')} EXP`)
+        addField('Dompet', formatCoins(user.money || 0))
+        addField('Progres', `[${progress.bar}] ${progress.percent}%`)
+        addField('Target', `Level ${level + 1} (${progress.remainingExp.toLocaleString('id-ID')} EXP lagi)`)
+        caption += `╰──────────────\n\n`
 
         if (user.afk) {
             const afkDuration = user.afkTime > 0
                 ? moment.duration(Date.now() - user.afkTime).humanize()
                 : '-'
-            caption += `╭── ✦ *STATUS AFK* ✦\n`
-            caption += `│ • Alasan: ${user.afkReason || 'Tanpa alasan'}\n`
-            caption += `│ • Sejak: ${moment(user.afkTime).tz('Asia/Jakarta').format('DD/MM/YYYY HH:mm')} WIB (${afkDuration} lalu)\n`
-            caption += `╰━━━━━━━━━━━━━━━━━━━━━━━\n\n`
+            caption += `╭─ *AFK*\n`
+            addField('Alasan', user.afkReason || 'Tanpa alasan')
+            addField('Sejak', `${moment(user.afkTime).tz('Asia/Jakarta').format('DD/MM/YYYY HH:mm')} WIB (${afkDuration} lalu)`)
+            caption += `╰──────────────\n\n`
         }
 
         caption += `> _© 2026 Joy Multi-Device Assistant_`
