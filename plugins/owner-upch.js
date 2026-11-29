@@ -24,10 +24,10 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     let mediaType = q.mediaType || '';
 
     // Deteksi apakah pesan benar-benar membawa binary media
-    let isImage = /image/i.test(rawMime) || /imageMessage/i.test(mediaType);
+    let isSticker = /sticker/i.test(rawMime) || /stickerMessage/i.test(mediaType);
+    let isImage = !isSticker && (/image/i.test(rawMime) || /imageMessage/i.test(mediaType));
     let isVideo = /video/i.test(rawMime) || /videoMessage/i.test(mediaType);
     let isAudio = /audio/i.test(rawMime) || /audioMessage/i.test(mediaType);
-    let isSticker = /sticker/i.test(rawMime) || /stickerMessage/i.test(mediaType);
     let isDocument = /document/i.test(rawMime) || /documentMessage/i.test(mediaType) || 
                      (Boolean(rawMime) && !isImage && !isVideo && !isAudio && !isSticker && !/text|conversation/i.test(rawMime));
 
