@@ -115,11 +115,6 @@ let handler = async (m, { conn, text, usedPrefix, command, isOwner, isROwner }) 
     const textResponse = formatWhatsAppText(response.result);
     let finalMessage = textResponse;
 
-    if (response.suggestions && response.suggestions.length > 0) {
-      const suggestionList = response.suggestions.map((s) => `• _"${s}"_`).join('\n');
-      finalMessage += `\n\n*Saran Balasan:*\n${suggestionList}`;
-    }
-
     const sessionFooter = currentChatId ? '› _Sesi berlanjut_' : '› _Sesi baru_';
     finalMessage += `\n\n${sessionFooter}`;
 
