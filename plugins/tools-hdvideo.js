@@ -6,7 +6,7 @@ import { join } from 'path';
 
 const execAsync = promisify(execFile);
 const MAX_BYTES = 80 * 1024 * 1024;
-const MAX_SECONDS = 180;
+const MAX_SECONDS = 120;
 let processing = false;
 
 function formatBytes(bytes) {
@@ -51,7 +51,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
             `• \`${usedPrefix + command} 1080\` — Full HD\n` +
             `• \`${usedPrefix + command} 2x\` — skala 2x, maksimal Full HD\n` +
             `• Mendukung portrait dan landscape.\n` +
-            `• Batas: 80 MB, 3 menit; satu proses dalam satu waktu.\n` +
+            `• Batas: 80 MB, 2 menit; satu proses dalam satu waktu.\n` +
             `╰━━━━━━━━━━━━━━━━━━━━━━━`
         );
     }
@@ -59,7 +59,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         return m.reply('Pilihan tidak valid. Gunakan 720, 1080, atau 2x.');
     }
     if (Number(media.fileLength) > MAX_BYTES) return m.reply('Ukuran video maksimal 80 MB.');
-    if (Number(media.seconds) > MAX_SECONDS) return m.reply('Durasi video maksimal 3 menit.');
+    if (Number(media.seconds) > MAX_SECONDS) return m.reply('Durasi video maksimal 2 menit.');
     if (processing) return m.reply('Video lain sedang diproses. Coba lagi setelah selesai.');
     processing = true;
     let tempDir;
@@ -85,7 +85,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
             throw new Error('Video tidak valid atau metadata tidak dapat dibaca.');
         }
         if (!Number.isFinite(before.duration) || before.duration <= 0) throw new Error('Durasi video tidak valid.');
-        if (before.duration > MAX_SECONDS) throw new Error('Durasi video maksimal 3 menit.');
+        if (before.duration > MAX_SECONDS) throw new Error('Durasi video maksimal 2 menit.');
         if (before.pixels > 4096 * 2160) throw new Error('Resolusi input maksimal 4K.');
 
         const double = opt === '2' || opt === '2x';
