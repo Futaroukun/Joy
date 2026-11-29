@@ -1,4 +1,5 @@
 import store from "./store.js";
+import { createMentionCache } from "./mention-cache.js";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -88,7 +89,7 @@ export function makeWASocket(connectionOptions, options = {}) {
          configurable: true
       },
       storeMentions: {
-         value: {},
+         value: createMentionCache(),
          writable: true,
          configurable: true
       },

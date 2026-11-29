@@ -6,6 +6,8 @@ import { withTimeout } from '../queue.js';
 import { handleDidYouMean } from '../../events/didyoumean.js';
 import { createErrorReporter } from './diagnostics.js';
 
+const inFlightCommands = new Set();
+
 const str2Regex = str => str.replace(/[|\\{}()[\]^$+*?.]/g, "\\$&");
 
 export function extractExactCommands(cmd) {
@@ -159,7 +161,8 @@ export function checkPermissionGuards(plugin, m, conn, ctx = {}) {
         isBannned = false,
         isMuted = false,
         isRegister = false,
-        user = {}
+        user = {},
+        userDb = user
     } = ctx;
 
     if (isMuted && (!isROwner || !isAdmin)) return { passed: false, reason: 'muted' };
@@ -185,7 +188,7 @@ export function checkPermissionGuards(plugin, m, conn, ctx = {}) {
 
     if (plugin.limit && !isPremium && !isOwner) {
         const requiredLimit = typeof plugin.limit === 'number' ? plugin.limit : 1;
-        if ((user?.limit || 0) < requiredLimit) {
+        if ((userDb?.limit || 0) < requiredLimit) {
             if (typeof global.dFail === 'function') global.dFail("limit", m, conn);
             return { passed: false, reason: 'limit' };
         }
@@ -334,7 +337,7 @@ export async function dispatchCommand(conn, m, pluginIndex, ctx) {
         senderPn,
         senderLid,
         senderLID,
-        userDb
+        userDb = user
     } = ctx;
 
     if (!isCommand && !hasCustomPrefix && !chatData?.isMikuOn && m.isGroup) {
@@ -412,7 +415,8 @@ export async function dispatchCommand(conn, m, pluginIndex, ctx) {
             isBannned,
             isMuted,
             isRegister,
-            user
+            user,
+            userDb
         });
         if (!guardResult.passed) return true;
 
@@ -427,113 +431,153 @@ export async function dispatchCommand(conn, m, pluginIndex, ctx) {
             : typeof plugin.command === 'string' ? plugin.command
             : command;
 
-        const pluginCategory = plugin.tags || plugin.category || 'other';
-        const cooldownMs = getCommandCooldown(primaryCommand, pluginCategory);
-        const cdResult = await checkCooldown(senderLID, primaryCommand, cooldownMs, isOwner, isPremium);
-        
-        if (!cdResult.canUse) {
-          if (!isCooldownNotified(senderLID, primaryCommand)) {
-          let featureName = '';
-          if (plugin.help) {
-            const h = Array.isArray(plugin.help) ? plugin.help[0] : plugin.help;
-            featureName = h.split(' ')[0].replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-          } else {
-            featureName = primaryCommand.toUpperCase();
-          }
-          
-          await m.reply(
-            `*COOLDOWN AKTIF!*\n\n` +
-            `*Fitur:* ${featureName}\n` +
-            `*Tunggu:* ${cdResult.remaining} detik lagi\n\n` +
-            `_Anti-spam protection untuk kualitas layanan yang lebih baik_\n\n` +
-            `> Upgrade ke Premium untuk akses tanpa cooldown!`
-          );
-          setCooldownNotified(senderLID, primaryCommand);
-          }
-          return true;
-        }
-
-        m.plugin = name;
-
-        const { reportError } = createErrorReporter({
-            conn,
-            m,
-            name,
-            command,
-            usedPrefix,
-            senderPn,
-            senderLid,
-            senderLID,
-            userDb,
-            groupMetadata
-        });
-
-        const __filename = path.join(pluginsDir, name);
-        let extra = {
-            match,
-            conn,
-            usedPrefix,
-            noPrefix,
-            _args,
-            args,
-            command,
-            text,
-            participants,
-            groupMetadata,
-            user,
-            bot,
-            isROwner,
-            isOwner,
-            isRAdmin,
-            isAdmin,
-            isBotAdmin,
-            isPremium,
-            isBannned,
-            isMuted,
-            isRegister,
-            isSewa,
-            chatUpdate,
-            reportError,
-            __dirname: pluginsDir,
-            __filename
+        const inFlightKey = JSON.stringify([senderLID || m.sender, name]);
+        if (inFlightCommands.has(inFlightKey)) return true;
+        inFlightCommands.add(inFlightKey);
+        let releaseReservation = true;
+        let reservedLimit = 0;
+        let limitCommitted = false;
+        const refundLimit = () => {
+            if (!reservedLimit || limitCommitted) return;
+            userDb.limit = (userDb.limit || 0) + reservedLimit;
+            reservedLimit = 0;
+            global.saveData?.('users', senderLID || m.sender);
         };
-        try { m.reportError = reportError; } catch (_) {}
-
         try {
-            const pluginTimeoutMs = typeof plugin.timeout === 'number' ? plugin.timeout : (plugin.timeout === false ? 0 : 60000);
-            const runPlugin = plugin.call(conn, m, extra);
-            await (pluginTimeoutMs > 0 ? withTimeout(runPlugin, pluginTimeoutMs, `Waktu eksekusi plugin melebihi batas (Timeout ${pluginTimeoutMs / 1000}s)`) : runPlugin);
-            m.status = 'Success';
-            if (!isOwner) {
-              setCooldown(senderLID, primaryCommand);
+            const pluginCategory = plugin.tags || plugin.category || 'other';
+            const cooldownMs = getCommandCooldown(primaryCommand, pluginCategory);
+            const cdResult = await checkCooldown(senderLID, primaryCommand, cooldownMs, isOwner, isPremium);
+
+            if (!cdResult.canUse) {
+              if (!isCooldownNotified(senderLID, primaryCommand)) {
+              let featureName = '';
+              if (plugin.help) {
+                const h = Array.isArray(plugin.help) ? plugin.help[0] : plugin.help;
+                featureName = h.split(' ')[0].replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+              } else {
+                featureName = primaryCommand.toUpperCase();
+              }
+
+              await m.reply(
+                `*COOLDOWN AKTIF!*\n\n` +
+                `*Fitur:* ${featureName}\n` +
+                `*Tunggu:* ${cdResult.remaining} detik lagi\n\n` +
+                `_Anti-spam protection untuk kualitas layanan yang lebih baik_\n\n` +
+                `> Upgrade ke Premium untuk akses tanpa cooldown!`
+              );
+              setCooldownNotified(senderLID, primaryCommand);
+              }
+              return true;
             }
-            if (plugin.limit && !isPremium && !isOwner && user) {
-              const requiredLimit = typeof plugin.limit === 'number' ? plugin.limit : 1;
-              user.limit = Math.max(0, (user.limit || 0) - requiredLimit);
+
+            if (plugin.limit && !isPremium && !isOwner && userDb) {
+                const requiredLimit = typeof plugin.limit === 'number' ? plugin.limit : 1;
+                if ((userDb.limit || 0) < requiredLimit) {
+                    if (typeof global.dFail === 'function') global.dFail('limit', m, conn);
+                    return true;
+                }
+                userDb.limit = (userDb.limit || 0) - requiredLimit;
+                reservedLimit = requiredLimit;
+                global.saveData?.('users', senderLID || m.sender);
             }
-            if (user) {
-                user.exp = (user.exp || 0) + (Math.floor(Math.random() * 15) + 15);
-            }
-            if (!isOwner) await checkAndSendAd(conn, m, extra);
-        } catch (e) {
-            m.status = 'Failed';
-            console.log('Plugin execution error:', e);
-            const userMsg = e.userMessage ||
-                `╭── ✦ *TERJADI KESALAHAN* ✦\n` +
-                `• ${e.message || 'Terjadi kesalahan sistem saat memproses perintah.'}\n\n` +
-                `• Laporan error telah otomatis diteruskan ke Developer/Owner.\n` +
-                `╰━━━━━━━━━━━━━━━━━━━━━━━`;
-            await reportError(e, userMsg);
-        } finally {
-            if (typeof plugin.after === "function") {
-                try {
-                    await plugin.after.call(conn, m, extra);
-                } catch (error) {
-                    console.log('Plugin after error:', error);
+
+            m.plugin = name;
+
+            const { reportError } = createErrorReporter({
+                conn,
+                m,
+                name,
+                command,
+                usedPrefix,
+                senderPn,
+                senderLid,
+                senderLID,
+                userDb,
+                groupMetadata
+            });
+
+            const __filename = path.join(pluginsDir, name);
+            const controller = new AbortController();
+            let extra = {
+                signal: controller.signal,
+                userDb,
+                match,
+                conn,
+                usedPrefix,
+                noPrefix,
+                _args,
+                args,
+                command,
+                text,
+                participants,
+                groupMetadata,
+                user,
+                bot,
+                isROwner,
+                isOwner,
+                isRAdmin,
+                isAdmin,
+                isBotAdmin,
+                isPremium,
+                isBannned,
+                isMuted,
+                isRegister,
+                isSewa,
+                chatUpdate,
+                reportError,
+                __dirname: pluginsDir,
+                __filename
+            };
+            try { m.reportError = reportError; } catch (_) {}
+
+            try {
+                const pluginTimeoutMs = typeof plugin.timeout === 'number' ? plugin.timeout : (plugin.timeout === false ? 0 : 60000);
+                const runPlugin = Promise.resolve(plugin.call(conn, m, extra));
+                await (pluginTimeoutMs > 0 ? withTimeout(runPlugin, pluginTimeoutMs, `Waktu eksekusi plugin melebihi batas (Timeout ${pluginTimeoutMs / 1000}s)`, {
+                    onTimeout: error => {
+                        releaseReservation = false;
+                        runPlugin.then(
+                            () => { inFlightCommands.delete(inFlightKey); refundLimit(); },
+                            () => { inFlightCommands.delete(inFlightKey); refundLimit(); }
+                        );
+                        controller.abort(error);
+                    }
+                }) : runPlugin);
+                controller.signal.throwIfAborted();
+                limitCommitted = true;
+                m.status = 'Success';
+                if (!isOwner) {
+                  setCooldown(senderLID, primaryCommand);
+                }
+                if (userDb) {
+                    userDb.exp = (userDb.exp || 0) + (Math.floor(Math.random() * 15) + 15);
+                }
+                if (!isOwner) await checkAndSendAd(conn, m, extra);
+            } catch (e) {
+                m.status = 'Failed';
+                console.log('Plugin execution error:', e);
+                const userMsg = e.userMessage ||
+                    `╭── ✦ *TERJADI KESALAHAN* ✦\n` +
+                    `• ${e.message || 'Terjadi kesalahan sistem saat memproses perintah.'}\n\n` +
+                    `• Laporan error telah otomatis diteruskan ke Developer/Owner.\n` +
+                    `╰━━━━━━━━━━━━━━━━━━━━━━━`;
+                await reportError(e, userMsg);
+            } finally {
+                if (!controller.signal.aborted && typeof plugin.after === "function") {
+                    try {
+                        await plugin.after.call(conn, m, extra);
+                    } catch (error) {
+                        console.log('Plugin after error:', error);
+                    }
                 }
             }
+            return true;
+        } finally {
+            if (releaseReservation) {
+                inFlightCommands.delete(inFlightKey);
+                refundLimit();
+            }
         }
-        return true;
     }
     return false;
 }

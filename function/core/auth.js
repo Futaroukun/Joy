@@ -139,12 +139,12 @@ export const useAtomicAuthState = async (folder) => {
                         for (const id in data[category]) {
                             const value = data[category][id];
                             const file = `${category}-${id}.json`;
-                            tasks.push(value ? writeData(value, file) : removeData(file));
+                            tasks.push(() => value ? writeData(value, file) : removeData(file));
                         }
                     }
                     const BATCH_SIZE = 30;
                     for (let i = 0; i < tasks.length; i += BATCH_SIZE) {
-                        await Promise.all(tasks.slice(i, i + BATCH_SIZE));
+                        await Promise.all(tasks.slice(i, i + BATCH_SIZE).map(task => task()));
                     }
                 }
             }

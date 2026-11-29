@@ -1,4 +1,5 @@
 import "./settings.js";
+import { createMentionCache } from "./function/core/mention-cache.js";
 import { smsg } from "./function/core/simple.js";
 import { storeMessage, handleMessageRevocation } from "./function/events/antidelete.js";
 import { handleCall as antiCallHandler } from "./function/events/anticall.js";
@@ -123,7 +124,7 @@ export async function handler(chatUpdate) {
         await storeMessage(m, this);
 
         if (m?.msg?.contextInfo?.mentionedJid?.length) {
-            if (!this.storeMentions) this.storeMentions = {};
+            if (!this.storeMentions) this.storeMentions = createMentionCache();
             const jidMentions = await Promise.all(
                 m.msg.contextInfo.mentionedJid.map(jid => ensureLID(this, jid))
             );
