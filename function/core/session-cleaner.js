@@ -1,9 +1,3 @@
-/*
- * @Author      : Rafli
- * @Feature     : Session & Pre-Keys Pruner
- * @Description : Membersihkan file pre-key usang pada folder sessions Baileys secara aman untuk menghemat storage dan inode di Termux.
- * @Version     : 1.0 (Zero Overhead & Safe Threshold)
- */
 
 import fs from 'fs';
 import path from 'path';
@@ -18,10 +12,6 @@ function formatSize(bytes) {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
 }
 
-/**
- * Membersihkan file pre-key lama yang sudah kadaluarsa/dikonsumsi
- * Menjamin file creds.json, session-*, sender-key-*, dan metadata esensial tetap aman.
- */
 export function cleanOldPreKeys(options = {}) {
     const {
         sessionDir = path.join(process.cwd(), 'sessions'),
@@ -71,7 +61,6 @@ export function cleanOldPreKeys(options = {}) {
     }
 
     const maxId = prekeyFiles[prekeyFiles.length - 1].id;
-    // Batas aman: jangan hapus prekey aktif mendekati nextPreKeyId atau keepCount terakhir
     const safeNextThreshold = nextPreKeyId > 50 ? (nextPreKeyId - 50) : maxId;
     const thresholdId = Math.max(0, Math.min(safeNextThreshold, maxId - keepCount));
 
@@ -106,10 +95,6 @@ export function cleanOldPreKeys(options = {}) {
     };
 }
 
-/**
- * Inisialisasi scheduler otomatis pembersihan pre-key usang
- * Dijalankan tiap 12 jam sekali
- */
 export function initAutoSessionCleaner(cronPattern = '0 */12 * * *') {
     cron.schedule(cronPattern, () => {
         try {

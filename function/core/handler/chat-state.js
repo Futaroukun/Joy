@@ -150,7 +150,6 @@ export function handlePassiveExp(m, isCommand, user) {
         const now = Date.now();
         const today = new Date(now + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-        // Reset akumulasi harian saat berganti tanggal
         if (user.lastChatExpDay !== today) {
             user.dailyChatExp = 0;
             user.lastChatExpDay = today;

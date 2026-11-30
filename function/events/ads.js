@@ -1,8 +1,3 @@
-/*
-- @Author: Rafli
-- @Feature: Ads Manager
-- @Description: Sistem iklan otomatis optimal: persistent state, anti-spam chat cooldown, target filter (group/private/all), bypass premium, dan ID-based tracking.
-*/
 
 import fs from 'fs';
 import fetch from 'node-fetch';
@@ -34,7 +29,6 @@ export function loadAds() {
     if (adsCache.skipPremium === undefined) adsCache.skipPremium = true;
     if (!Array.isArray(adsCache.messages)) adsCache.messages = [];
 
-    // Migrasi ID jika belum ada
     let changed = false;
     adsCache.messages.forEach((ad, i) => {
         if (!ad.id) {
@@ -186,7 +180,6 @@ export async function checkAndSendAd(conn, m, extra = {}) {
         const config = loadAds();
         if (!config.enabled || !config.messages?.length) return;
 
-        // Cek filter bypass premium
         const isPrem = extra.isPremium || global.db?.data?.users?.[m.sender]?.premium || false;
         if (config.skipPremium && isPrem) return;
 
@@ -195,7 +188,6 @@ export async function checkAndSendAd(conn, m, extra = {}) {
         const chatKey = m.chat;
         const state = loadAdsState();
 
-        // 1. Cek Anti-Spam Chat Cooldown (Global Jeda per Chat)
         const minCooldownMs = (config.minCooldownMinutes ?? 30) * 60 * 1000;
         const lastChatAdTime = state.lastChatAdTime[chatKey] || 0;
         if (now - lastChatAdTime < minCooldownMs) return;
@@ -203,7 +195,6 @@ export async function checkAndSendAd(conn, m, extra = {}) {
         if (!state.lastAdTimes[chatKey]) state.lastAdTimes[chatKey] = {};
         const chatTimes = state.lastAdTimes[chatKey];
 
-        // 2. Filter kandidat berdasarkan target (all / group / private) dan interval
         const candidates = config.messages
             .filter(ad => {
                 if (ad.target === 'group' && !isGroup) return false;
@@ -223,12 +214,10 @@ export async function checkAndSendAd(conn, m, extra = {}) {
 
         const pick = candidates[0].ad;
 
-        // 3. Update state timestamps
         state.lastChatAdTime[chatKey] = now;
         chatTimes[pick.id] = now;
         saveAdsState();
 
-        // 4. Kirim Iklan
         await sendAdMessage(conn, m.chat, pick);
 
     } catch (e) {

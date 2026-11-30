@@ -48,10 +48,8 @@ let handler = async (m, _2) => {
 
   const startTime = Date.now();
 
-  // Non-blocking react
   m.react?.('⏳').catch(() => {});
 
-  // ── Shell Execution ($ / .exec / .sh) ─────────────────────
   if (isShell) {
     let output = '';
     let isError = false;
@@ -99,7 +97,6 @@ let handler = async (m, _2) => {
     return m.reply(`\`\`\`bash\n${output}\n\`\`\`\n*Waktu:* ${duration}ms`);
   }
 
-  // ── JavaScript Eval (> & => & .eval) ──────────────────────
   let _return;
   let _syntax = '';
   const codeToRun = isReturn ? `return (${rawCode})` : rawCode;

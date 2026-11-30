@@ -1,13 +1,3 @@
-/**
- * Mengirim reaksi ke WhatsApp Channel melalui API
- * Description: Nih makan uy send React pesan saluran WhatsApp 😹
- * Credit by Zx 
- * Sumber: https://whatsapp.com/channel/0029VbDLqe7EquiSF4STU13o
- * Website Uploader: https://zfile.web.id/
- * Web Sewain Nomor WhatsApp: https://linksz.web.id/wa-sewa
- * 
- * Catatan: Kalau Mau Di Sher Lagi Pake Credit Atau sumber mas 😹
- */
 
 import axios from 'axios';
 
@@ -78,18 +68,15 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
   let targetUrl = '';
   let emoji = '❤️';
 
-  // 1. Cek apakah link ada di text argumen atau quoted message
   const quotedLink = extractPostLink(quotedText);
   const textLink = extractPostLink(text);
 
   if (quotedLink) {
     targetUrl = quotedLink.normalized;
-    // Jika link di reply, teks argumen dijadikan emoji (bila ada)
     const customEmoji = (text || '').trim();
     if (customEmoji) emoji = customEmoji;
   } else if (textLink) {
     targetUrl = textLink.normalized;
-    // Ambil sisa teks setelah link dibuang
     let remainder = (text || '')
       .replace(textLink.raw, '')
       .replace(/^[\s|:]+|[\s|:]+$/g, '')

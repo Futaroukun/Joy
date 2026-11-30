@@ -274,7 +274,6 @@ async function resolveViaDDG(query) {
 export async function resolveWikiDetails(query) {
     const trimmed = query.trim();
 
-    // 1. Direct Fandom URL Check
     const directUrlMatch = trimmed.match(/https?:\/\/([a-zA-Z0-9\-]+)\.fandom\.com\/wiki\/([^?&#]+)/i);
     if (directUrlMatch) {
         return {
@@ -289,7 +288,6 @@ export async function resolveWikiDetails(query) {
         if (directRes) return directRes;
     }
 
-    // 2. Direct Wiki Prefix Match (e.g. 'genshin: zhongli' or 'hsr acheron' or 'op / luffy')
     const prefixMatch = trimmed.match(/^([a-zA-Z0-9\-]+)[:|/\s]+(.+)$/);
     if (prefixMatch) {
         const potentialKey = prefixMatch[1].toLowerCase();
@@ -301,11 +299,9 @@ export async function resolveWikiDetails(query) {
         }
     }
 
-    // 3. Yahoo Search Resolver
     const yahooRes = await resolveViaYahoo(trimmed);
     if (yahooRes) return yahooRes;
 
-    // 4. DuckDuckGo Resolver Fallback
     const ddgRes = await resolveViaDDG(trimmed);
     if (ddgRes) return ddgRes;
 
@@ -327,7 +323,6 @@ async function fetchFandomData(wikiName, pageTitle) {
     const realTitle = parseRes.data?.parse?.title || pageTitle;
     const $ = cheerio.load(html);
 
-    // 1. High Resolution Image
     let thumbnail = null;
     const infoboxImg = $('aside.portable-infobox figure.pi-item.pi-image img, aside.portable-infobox .pi-image img, .thumbimage, meta[property="og:image"]').first().attr('src');
     if (infoboxImg) {
@@ -338,7 +333,6 @@ async function fetchFandomData(wikiName, pageTitle) {
         thumbnail = pages[pageId]?.thumbnail?.source || null;
     }
 
-    // 2. Character Quote
     let quote = '';
     $('blockquote, .quote, .citation, .dialogue').each((i, el) => {
         if (!quote) {
@@ -349,7 +343,6 @@ async function fetchFandomData(wikiName, pageTitle) {
         }
     });
 
-    // 3. Infobox Details
     const infoboxItems = [];
     const ignoredLabels = ['manga', 'anime', 'media', 'story', 'chapters & volumes', 'episodes', 'gallery', 'links', 'navigation', 'discussions', 'site navigation'];
     $('aside.portable-infobox').each((i, aside) => {
@@ -366,7 +359,6 @@ async function fetchFandomData(wikiName, pageTitle) {
         });
     });
 
-    // 4. Content Sections
     const sections = [];
     let currentSec = { title: 'Introduction', paragraphs: [] };
     const utilityTitles = ['references', 'external links', 'navigation', 'site navigation', 'gallery', 'see also', 'footnotes', 'notes', 'quotes', 'trivia', 'translations', 'etymology'];
@@ -435,10 +427,8 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
             return m.reply(`Gagal memuat data dari Wiki *${wikiName}* untuk "${title}".`);
         }
 
-        // Translate Sections & Quote in parallel
         const quoteTask = pageData.quote ? translateToId(cleanQuote(pageData.quote)) : Promise.resolve('');
 
-        // Prepare selected sections (Intro + up to 2 other content sections)
         const selectedSections = [];
         for (const sec of pageData.sections) {
             if (sec.title === 'Introduction') {

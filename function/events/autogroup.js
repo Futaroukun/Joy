@@ -1,8 +1,3 @@
-/*
- * @Author     : Rafli & Antigravity
- * @Feature    : Auto Open & Close Group Scheduler
- * @Description: Jadwal otomatis buka dan tutup grup WhatsApp harian berdasarkan waktu kustom per-grup.
- */
 
 import cron from 'node-cron'
 import moment from 'moment-timezone'
@@ -32,7 +27,6 @@ export function initAutoGroupScheduler(connGetter) {
                 const openTime = chat.openTime || '06:00'
                 const closeTime = chat.closeTime || '21:00'
 
-                // Eksekusi buka grup otomatis
                 if (currentTime === openTime && chat.lastAutoAction !== `open_${todayDate}_${openTime}`) {
                     try {
                         await conn.groupSettingUpdate(jid, 'not_announcement')
@@ -47,7 +41,6 @@ export function initAutoGroupScheduler(connGetter) {
                     }
                 }
 
-                // Eksekusi tutup grup otomatis
                 if (currentTime === closeTime && chat.lastAutoAction !== `close_${todayDate}_${closeTime}`) {
                     try {
                         await conn.groupSettingUpdate(jid, 'announcement')

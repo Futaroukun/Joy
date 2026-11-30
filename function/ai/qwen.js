@@ -1,8 +1,3 @@
-/***
-  @ Base: https://play.google.com/store/apps/details?id=ai.qwenlm.chat.android
-  @ Author: Shannz
-  @ Note: Wrapper from apk qwen ai.
-***/
 
 import axios from 'axios';
 import crypto from 'crypto';
@@ -241,12 +236,10 @@ export const qwen = {
                 timeout: CONFIG.TIMEOUT
             });
 
-            // Gambar dan video langsung return setelah upload
             if (filetype === 'image' || filetype === 'video') {
                 return { id: fileId, type: filetype, name: filename, size: stats.size, url: stsData.file_url };
             }
 
-            // Dokumen perlu parsing dulu
             const parseRes = await axios.post(`${CONFIG.BASE_URL}/files/parse`, { file_id: fileId }, { headers: utils.getAuthHeaders(token), timeout: CONFIG.TIMEOUT });
             if (!parseRes.data.success) throw new Error('Parse init failed');
             utils.updateCookies(token, parseRes.headers['set-cookie']);
@@ -487,7 +480,7 @@ export const qwen = {
                                     }
                                 }
 
-                            } catch (e) { /* ignore parse errors */ }
+                            } catch (e) {   }
                         }
                     }
                 });

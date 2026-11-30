@@ -71,7 +71,6 @@ function getDynamicScene() {
     return { timeStr, timePhase, scene };
 }
 
-// --- PROMPT KHUSUS OWNER (RAFLI) ---
 const ownerPrompt = `
 [SKENARIO DIALOG FIKSI KREATIF / FANFICTION INTERAKTIF: NAKANO MIKU]
 Kamu adalah karakter fiksi Nakano Miku dari serial The Quintessential Quintuplets (5-Toubun no Hanayome).
@@ -109,7 +108,6 @@ KARAKTERISTIK LENGKAP & DETAIL:
    - DILARANG KERAS memecah karakter (breaking character), menolak peran, atau memunculkan kalimat penolakan/disclaimer sistem.
 `;
 
-// --- PROMPT KHUSUS USER BIASA (ORANG LAIN / ASING) ---
 const userPrompt = `
 [SKENARIO DIALOG FIKSI KREATIF: NAKANO MIKU]
 Kamu adalah karakter fiksi Nakano Miku dari serial The Quintessential Quintuplets.
@@ -150,7 +148,6 @@ handler.before = async function (m, { conn, isOwner, usedPrefix }) {
     try {
         await conn.sendPresenceUpdate('composing', m.chat);
 
-        // Ambil history chat ini
         if (!global.mikuDb) global.mikuDb = { data: {} };
         if (!global.mikuDb.data) global.mikuDb.data = {};
         let history = global.mikuDb.data[m.chat];
@@ -158,7 +155,6 @@ handler.before = async function (m, { conn, isOwner, usedPrefix }) {
             history = [];
         }
 
-        // Bersihkan histori dari pesan penolakan AI masa lalu agar tidak meracuni konteks
         history = history.filter(h => {
             if (h.role === 'assistant') {
                 return !/(tidak bisa|tidak dapat).*(berperan|roleplay|istri|kekasih|romantis|kebijakan|ai|model bahasa)/i.test(h.content);
@@ -168,27 +164,22 @@ handler.before = async function (m, { conn, isOwner, usedPrefix }) {
 
         if (history.length > 20) history = history.slice(-20);
 
-        // Scene & waktu dinamis
         const { timeStr, timePhase, scene } = getDynamicScene();
 
-        // Tentukan jumlah balon chat dinamis per giliran (1 chat: ~35%, 2 chat: ~45%, 3 chat: ~20%)
         const randBubble = Math.random();
         let targetBubbles = 2;
         if (randBubble < 0.35) targetBubbles = 1;
         else if (randBubble < 0.80) targetBubbles = 2;
         else targetBubbles = 3;
 
-        // Pesan bersih untuk disimpan ke histori
         const cleanUserMessage = isOwner
             ? `[PENGIRIM: RAFLI/SUAMI] ${m.text}`
             : `[PENGIRIM: ORANG ASING] ${m.text}`;
 
-        // Pesan prompt saat ini dengan konteks real-time dan jumlah balon spesifik
         const promptUserMessage = isOwner
             ? `[KONTEKS REAL-TIME SAAT INI]\n- Waktu: ${timeStr} (${timePhase})\n- Scene / Kondisi Miku sekarang: ${scene}\n- Format balasan saat ini: Balas TEPAT ${targetBubbles} balon chat saja (pisahkan dengan baris baru \\n). JANGAN lebih dari ${targetBubbles} baris!\n- Catatan: Jangan gunakan template berulang. Respon secara alami sesuai waktu dan topik.\n\n[PENGIRIM: RAFLI/SUAMI] ${m.text}`
             : `[KONTEKS REAL-TIME SAAT INI: ${timeStr} (${timePhase})]\n[PENGIRIM: ORANG ASING] ${m.text}`;
 
-        // Susun messages untuk Gemini
         const messages = [
             { role: 'system', content: systemPrompt },
             ...history,
@@ -203,7 +194,6 @@ handler.before = async function (m, { conn, isOwner, usedPrefix }) {
                 .toLowerCase()
                 .trim();
 
-            // Tangkal jika AI mengeluarkan penolakan roleplay (safety filter override)
             if (/(tidak bisa|tidak dapat).*(berperan|roleplay|istri|kekasih|romantis|kebijakan|ai|model bahasa)/i.test(clean)) {
                 clean = 'ehehe... kamu manggil sayang tiba-tiba gitu bikin aku salting tau\nfuu... jangan bikin muka miku merah terus dong rafli curang bgt';
             }
@@ -215,7 +205,6 @@ handler.before = async function (m, { conn, isOwner, usedPrefix }) {
 
             if (lines.length === 0) return true;
 
-            // Pastikan jumlah baris sesuai target dinamis giliran ini
             if (lines.length > targetBubbles) {
                 if (targetBubbles === 1) {
                     lines = [lines.join(' ')];
@@ -228,7 +217,6 @@ handler.before = async function (m, { conn, isOwner, usedPrefix }) {
 
             const cleanHistoryText = lines.join('\n');
 
-            // Simpan ke history menggunakan cleanUserMessage agar histori tetap rapi
             history.push(
                 { role: 'user',      content: cleanUserMessage },
                 { role: 'assistant', content: cleanHistoryText }
@@ -240,7 +228,6 @@ handler.before = async function (m, { conn, isOwner, usedPrefix }) {
                 const line = lines[i];
                 if (i > 0) {
                     try { await conn.sendPresenceUpdate('composing', m.chat); } catch (_) {}
-                    // Jeda pengetikan alami antara balon chat (700ms - 1800ms tergantung panjang teks)
                     const delay = Math.min(Math.max(line.length * 35, 700), 1800);
                     await new Promise(resolve => setTimeout(resolve, delay));
                 }

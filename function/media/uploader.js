@@ -1,12 +1,10 @@
 import mime from 'mime-types';
 import { fileTypeFromBuffer } from 'file-type';
 
-// ── Provider list (urutan = prioritas) ────────────────────────────────────────
-// Semua gratis, no-auth, support gambar & video
 const PROVIDERS = [
     {
         name: 'Catbox',
-        maxSize: 200 * 1024 * 1024, // 200MB (Permanent)
+        maxSize: 200 * 1024 * 1024,
         supportedTypes: /image|video|audio|application|text/,
         upload: async (buffer, mimetype, ext) => {
             const form = new FormData();
@@ -27,7 +25,7 @@ const PROVIDERS = [
     },
     {
         name: 'Quax',
-        maxSize: 256 * 1024 * 1024, // 256MB
+        maxSize: 256 * 1024 * 1024,
         supportedTypes: /image|video|audio|application|text/,
         upload: async (buffer, mimetype, ext) => {
             const form = new FormData();
@@ -48,7 +46,7 @@ const PROVIDERS = [
     },
     {
         name: 'TmpFiles',
-        maxSize: 100 * 1024 * 1024, // 100MB
+        maxSize: 100 * 1024 * 1024,
         supportedTypes: /image|video|audio|application|text/,
         upload: async (buffer, mimetype, ext) => {
             const form = new FormData();
@@ -64,23 +62,14 @@ const PROVIDERS = [
             const json = await res.json();
             const url = json?.data?.url;
             if (!url) throw new Error('URL tidak ditemukan di response');
-            // tmpfiles.org → ubah ke direct link
             return url.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
         }
     }
 ];
 
-// ── Upload utama dengan fallback ───────────────────────────────────────────────
-/**
- * Upload buffer ke URL publik. Otomatis fallback ke provider lain jika gagal.
- * @param {Buffer} buffer
- * @param {string} mimetype
- * @returns {Promise<{url: string, provider: string}>}
- */
 export async function uploadFile(buffer, mimetype = null) {
     if (!Buffer.isBuffer(buffer)) throw new Error('Buffer tidak valid');
 
-    // Auto-detect mimetype
     if (!mimetype) {
         const ft = await fileTypeFromBuffer(buffer);
         mimetype = ft ? ft.mime : 'application/octet-stream';
@@ -121,7 +110,6 @@ export async function uploadFile(buffer, mimetype = null) {
     throw new Error(`Semua provider gagal:\n${errors.join('\n')}`);
 }
 
-// ── Retry wrapper ──────────────────────────────────────────────────────────────
 export async function uploadWithRetry(buffer, mimetype = null, maxRetries = 2) {
     let lastError;
     for (let i = 1; i <= maxRetries; i++) {
@@ -135,7 +123,6 @@ export async function uploadWithRetry(buffer, mimetype = null, maxRetries = 2) {
     throw lastError;
 }
 
-// ── Info file ──────────────────────────────────────────────────────────────────
 export async function getFileInfo(buffer) {
     const ft   = await fileTypeFromBuffer(buffer);
     const size = buffer.length;

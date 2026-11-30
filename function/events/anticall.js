@@ -1,9 +1,3 @@
-/*
- * @Author      : Rafli
- * @Feature     : Anti-Call System v3.0
- * @Description : Penolakan panggilan otomatis (voice & video call) dengan proteksi presisi tinggi LID-to-PN database lookup untuk Whitelist Owner & Developer.
- * @Version     : 3.0 (Zero False Positive Owner Whitelist)
- */
 
 import { jidNormalizedUser } from '@whiskeysockets/baileys'
 import chalk from 'chalk'
@@ -11,9 +5,9 @@ import chalk from 'chalk'
 const callTracker = new Map()
 const messageCooldown = new Map()
 
-const MAX_CALLS = 3            // Batas maksimal spam panggilan sebelum diblokir
-const RESET_WINDOW = 60 * 1000 // Window reset counter spam (1 menit)
-const NOTIFY_COOLDOWN = 10 * 1000 // Cooldown pengiriman pesan penolakan (10 detik)
+const MAX_CALLS = 3
+const RESET_WINDOW = 60 * 1000
+const NOTIFY_COOLDOWN = 10 * 1000
 
 function cleanDigits(val) {
     if (!val) return ''
@@ -39,20 +33,15 @@ function cleanLID(jid) {
     return decoded
 }
 
-/**
- * Resolusi komprehensif JID/LID ke format Phone Number & Phone JID
- */
 async function resolveCaller(conn, inputJid) {
     if (!inputJid) return { rawJid: null, phoneJid: null, phone: null }
     const rawJid = jidNormalizedUser(inputJid)
 
-    // Jika sudah berupa nomor WhatsApp biasa (@s.whatsapp.net)
     if (rawJid.endsWith('@s.whatsapp.net')) {
         const phone = cleanPhone(rawJid.split('@')[0].split(':')[0])
         return { rawJid, phoneJid: rawJid, phone }
     }
 
-    // 1. Direct Lookup dari SQLite database storeLid
     if (global.sqlite && global.sqlite.open) {
         try {
             const row = global.sqlite.prepare('SELECT pn FROM storeLid WHERE lid = ?').get(rawJid)
@@ -65,7 +54,6 @@ async function resolveCaller(conn, inputJid) {
         } catch (_) {}
     }
 
-    // 2. Lookup dari in-memory cache conn.storeLid (Bidirectional)
     if (conn?.storeLid) {
         const mapped = conn.storeLid[rawJid]
         if (mapped && typeof mapped === 'string') {
@@ -76,7 +64,6 @@ async function resolveCaller(conn, inputJid) {
         }
     }
 
-    // 3. Layer Baileys API getJid / getLidPN / signalRepository
     if (typeof conn?.getJid === 'function') {
         try {
             const res = conn.getJid(rawJid)
@@ -103,7 +90,6 @@ async function resolveCaller(conn, inputJid) {
         }
     } catch (_) {}
 
-    // Fallback nomor jika rawJid kebetulan berisi digit nomor telepon
     const extractedDigits = cleanDigits(rawJid)
     return {
         rawJid,
@@ -112,11 +98,7 @@ async function resolveCaller(conn, inputJid) {
     }
 }
 
-/**
- * Cek apakah penelepon adalah Owner atau Developer (mendukung pengecekan nomor telepon & LID)
- */
 function isOwnerOrDev(phone, rawJid, phoneJid) {
-    // 1. Kumpulkan daftar nomor telepon owner dalam berbagai format (628..., 08..., raw digits)
     const rawOwnerList = [
         ...(global.developer || []),
         ...(global.owner || []),
@@ -135,7 +117,6 @@ function isOwnerOrDev(phone, rawJid, phoneJid) {
         if (digits.startsWith('0')) ownerNumbers.add('62' + digits.slice(1))
     }
 
-    // 2. Kumpulkan daftar LID milik owner dari database storeLid
     const ownerLids = new Set()
     if (global.sqlite && global.sqlite.open) {
         try {
@@ -152,7 +133,6 @@ function isOwnerOrDev(phone, rawJid, phoneJid) {
         } catch (_) {}
     }
 
-    // 3. Parameter penelepon yang diperiksa
     const callerCandidates = [
         cleanDigits(phone),
         cleanPhone(phone),
@@ -169,7 +149,6 @@ function isOwnerOrDev(phone, rawJid, phoneJid) {
         }
     }
 
-    // Suffix / Substring check
     for (const ownerNum of ownerNumbers) {
         for (const candidate of callerCandidates) {
             if (candidate === ownerNum || candidate.endsWith(ownerNum) || ownerNum.endsWith(candidate)) {
@@ -181,10 +160,6 @@ function isOwnerOrDev(phone, rawJid, phoneJid) {
     return false
 }
 
-/**
- * Handler utama penanganan event panggilan masuk
- * @param {Array<object>|object} json Event panggilan dari Baileys
- */
 export async function handleCall(json) {
     const calls = Array.isArray(json) ? json : [json]
     if (!calls || calls.length === 0) return
@@ -192,7 +167,6 @@ export async function handleCall(json) {
     const botLid = cleanLID(this.user?.lid || this.user?.id)
     const settings = global.db?.data?.settings?.[botLid] || {}
 
-    // Jika fitur anticall dinonaktifkan oleh owner, lewati
     if (settings.antiCall === false) return
 
     for (const call of calls) {
@@ -201,13 +175,11 @@ export async function handleCall(json) {
         const rawCaller = call.from
         const { rawJid, phoneJid, phone } = await resolveCaller(this, rawCaller)
 
-        // Whitelist Owner & Developer (tidak ditolak / tidak diberi peringatan / tidak diblokir)
         if (isOwnerOrDev(phone, rawJid, phoneJid)) {
             console.log(chalk.yellow.bold(`[ANTI-CALL] Panggilan dari Owner/Developer (${phone || rawCaller}) diizinkan.`))
             continue
         }
 
-        // 1. Tolak panggilan
         try {
             await this.rejectCall(call.id, rawCaller)
             console.log(chalk.red.bold(`[ANTI-CALL] Panggilan dari ${phone || rawCaller} berhasil ditolak.`))
@@ -218,7 +190,6 @@ export async function handleCall(json) {
         const trackerKey = phone || rawCaller
         const now = Date.now()
 
-        // 2. Kelola counter spam call
         let record = callTracker.get(trackerKey)
         if (record && (now - record.lastCall > RESET_WINDOW)) {
             record = { count: 0, lastCall: 0, timer: null }
@@ -242,10 +213,8 @@ export async function handleCall(json) {
         const ownerNum = global.info?.nomorowner || global.owner?.[0] || '6283854551575'
         const targetChat = phoneJid || rawCaller
 
-        // 3. Eksekusi blokir jika mencapai batas spam
         if (record.count >= MAX_CALLS) {
             try {
-                // Kirim pesan blokir
                 await this.sendMessage(targetChat, {
                     text:
                         `*AKUN ANDA DIBLOKIR OTOMATIS*\n\n` +
@@ -254,7 +223,6 @@ export async function handleCall(json) {
                         `Hubungi Owner untuk unblock:\nhttps://wa.me/${ownerNum}`
                 }).catch(() => {})
 
-                // Update status blokir WhatsApp
                 if (phoneJid && phoneJid.endsWith('@s.whatsapp.net')) {
                     await this.updateBlockStatus(phoneJid, 'block')
                 }
@@ -273,7 +241,6 @@ export async function handleCall(json) {
             continue
         }
 
-        // 4. Kirim pesan peringatan (dengan cooldown agar tidak spam chat)
         const lastNotified = messageCooldown.get(trackerKey) || 0
         if (now - lastNotified > NOTIFY_COOLDOWN) {
             messageCooldown.set(trackerKey, now)

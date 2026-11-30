@@ -8,9 +8,6 @@ const VIDEO_CODEC = 'libx264'
 const OPUS_CODEC = 'libopus'
 const GIF_CODEC = 'fps=15,scale=512:-1:flags=lanczos'
 
-/**
- * Core FFmpeg executor dengan validasi ketat
- */
 async function ffmpeg(buffer, args, ext, ext2) {
     if (!buffer || !Buffer.isBuffer(buffer)) {
         throw new Error('Invalid input: buffer tidak valid')
@@ -106,9 +103,6 @@ async function ffmpeg(buffer, args, ext, ext2) {
     })
 }
 
-/**
- * Convert to Ultra HD MP3 Audio (320kbps / 48kHz Stereo)
- */
 async function toAudio(buffer, ext) {
     return ffmpeg(buffer, [
         '-vn',
@@ -121,9 +115,6 @@ async function toAudio(buffer, ext) {
     ], ext, 'mp3')
 }
 
-/**
- * Convert to WhatsApp Compatible Audio (AAC 128k / 44.1kHz Stereo M4A with faststart)
- */
 async function toAudioM4A(buffer, ext = 'mp3') {
     if (!buffer || !Buffer.isBuffer(buffer) || buffer.length < 50000) {
         throw new Error('Buffer audio tidak valid atau terlalu kecil');
@@ -142,9 +133,6 @@ async function toAudioM4A(buffer, ext = 'mp3') {
     ], ext, 'm4a')
 }
 
-/**
- * Convert to Ultra HD PTT (Voice Note 128kbps / 48kHz Opus)
- */
 async function toPTT(buffer, ext) {
     return ffmpeg(buffer, [
         '-vn',
@@ -161,9 +149,6 @@ async function toPTT(buffer, ext) {
     ], ext, 'ogg')
 }
 
-/**
- * Convert to GIF
- */
 async function toGif(buffer, ext) {
     return ffmpeg(buffer, [
         '-vf', GIF_CODEC,
@@ -173,9 +158,6 @@ async function toGif(buffer, ext) {
     ], ext, 'gif')
 }
 
-/**
- * Convert to Video
- */
 async function toVideo(buffer, ext) {
     return ffmpeg(buffer, [
         '-c:v', VIDEO_CODEC,

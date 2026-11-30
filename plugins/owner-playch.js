@@ -25,7 +25,6 @@ async function getNewsletterJid(conn, target) {
     throw new Error('Channel tidak ditemukan atau tidak dapat diakses.')
 }
 
-// ── SaveTube scraper ──────────────────────────────────────────────────────────
 
 class SaveTube {
     constructor() {
@@ -110,7 +109,6 @@ class SaveTube {
     }
 }
 
-// ── yt-dlp local fallback ─────────────────────────────────────────────────────
 
 let _ytDlpPath = undefined
 function getYtDlpPath() {
@@ -210,7 +208,6 @@ const savetube = new SaveTube()
 async function fetchAudioBuffer(videoUrl, videoId = null) {
     let lastErr = null
 
-    // 1. YouTube Music Direct / Innertube VisionOS (Direct Buffer)
     try {
         const ytm = await ytmusic.download(videoId || videoUrl, { buffer: true })
         if (ytm?.buffer && isValidAudioBuffer(ytm.buffer)) {
@@ -221,7 +218,6 @@ async function fetchAudioBuffer(videoUrl, videoId = null) {
         console.warn('[PLAYCH] YouTube Music direct buffer gagal, mencoba transcode MP3:', err.message)
     }
 
-    // 1b. YouTube Music Direct (MP3 Transcode)
     try {
         const ytm = await ytmusic.download(videoId || videoUrl, { whatsapp: true, format: 'mp3' })
         if (ytm?.buffer && isValidAudioBuffer(ytm.buffer)) {
@@ -232,7 +228,6 @@ async function fetchAudioBuffer(videoUrl, videoId = null) {
         console.warn('[PLAYCH] YouTube Music MP3 stream error:', err.message)
     }
 
-    // 2. yt-dlp fallback (jika binary terpasang di hosting/container)
     if (isYtDlpAvailable()) {
         try {
             const dlBuf = await downloadViaYtDlp(videoUrl)
@@ -244,7 +239,6 @@ async function fetchAudioBuffer(videoUrl, videoId = null) {
         }
     }
 
-    // 3. SaveTube fallback
     try {
         const dl = await savetube.download(videoUrl)
         if (isValidAudioBuffer(dl.buffer)) {
@@ -265,7 +259,6 @@ function formatViews(n) {
 }
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {
-    // Format input: .playch <judul/link> | <channel_link_atau_jid> (optional)
     if (!text) return m.reply(
         `*YOUTUBE PLAY TO CHANNEL*\n\n` +
         `Puterin lagu dari YouTube langsung kirim ke Channel (VN/PTT).\n\n` +
@@ -336,10 +329,8 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
             edit: loadingMsg.key
         }).catch(() => {})
 
-        // Konversi ke format PTT (ogg opus)
         const result = await toPTT(buffer, 'mp3')
 
-        // Generate waveform
         let waveform
         try {
             waveform = await getAudioWaveform(result.data)
@@ -347,7 +338,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
             console.warn('[WAVEFORM] Gagal generate waveform:', werr.message)
         }
 
-        // Kirim ke Channel
         await conn.sendMessage(channelJid, {
             audio: result.data,
             mimetype: 'audio/ogg; codecs=opus',
@@ -355,7 +345,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
             waveform
         })
 
-        // Hapus file temp jika ada
         if (result && typeof result.delete === 'function') {
             await result.delete()
         }

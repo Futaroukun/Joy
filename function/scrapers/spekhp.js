@@ -1,8 +1,3 @@
-/*
- * @Author     : Joy Multi-Device Assistant
- * @Feature    : Engine Spesifikasi Gadget & Smartphone (GSMArena Direct & AI Fallback)
- * @Description: Scraper GSMArena level hardware bypass Turnstile via static QuickSearch index + direct device page parsing tanpa Cloudflare.
- */
 
 import axios from 'axios';
 import * as cheerio from 'cheerio';
@@ -13,7 +8,7 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const CACHE_FILE = path.join(__dirname, '..', '..', 'data', 'gsmarena-index.json');
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 Jam
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 const client = axios.create({
   baseURL: 'https://www.gsmarena.com',
@@ -28,15 +23,11 @@ const client = axios.create({
 let inMemoryIndex = null;
 let indexLoadingPromise = null;
 
-/**
- * Muat atau perbarui indeks QuickSearch GSMArena secara lokal tanpa Cloudflare
- */
 export async function loadGSMArenaIndex(forceRefresh = false) {
   if (inMemoryIndex && !forceRefresh) return inMemoryIndex;
   if (indexLoadingPromise) return indexLoadingPromise;
 
   indexLoadingPromise = (async () => {
-    // 1. Cek cache disk
     try {
       if (!forceRefresh && fs.existsSync(CACHE_FILE)) {
         const stats = fs.statSync(CACHE_FILE);
@@ -53,7 +44,6 @@ export async function loadGSMArenaIndex(forceRefresh = false) {
       console.warn('[GSMARENA-INDEX] Gagal membaca disk cache:', e.message);
     }
 
-    // 2. Fetch fresh index dari GSMArena
     try {
       let quicksearchUrl = '/quicksearch-82842.jpg';
       try {
@@ -74,7 +64,6 @@ export async function loadGSMArenaIndex(forceRefresh = false) {
 
         inMemoryIndex = indexData;
 
-        // Simpan ke disk
         try {
           const dataDir = path.dirname(CACHE_FILE);
           if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
@@ -87,7 +76,6 @@ export async function loadGSMArenaIndex(forceRefresh = false) {
       console.error('[GSMARENA-INDEX] Gagal fetch fresh index:', err.message);
     }
 
-    // 3. Fallback disk cache jika fetch gagal
     try {
       if (fs.existsSync(CACHE_FILE)) {
         const raw = fs.readFileSync(CACHE_FILE, 'utf-8');
@@ -106,12 +94,6 @@ export async function loadGSMArenaIndex(forceRefresh = false) {
   }
 }
 
-/**
- * Cari perangkat berdasarkan kata kunci dari indeks GSMArena
- * @param {string} query
- * @param {number} limit
- * @returns {Promise<Array<{id: number, maker: string, name: string, slug: string, img: string|null}>>}
- */
 export async function searchPhones(query, limit = 10) {
   const index = await loadGSMArenaIndex();
   const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -128,10 +110,8 @@ export async function searchPhones(query, limit = 10) {
     const fullName = `${maker} ${phoneName}`.trim();
     const fullSearchText = `${fullName} ${searchTags}`.toLowerCase();
 
-    // Pastikan setiap token cocok, dengan aturan ketat untuk angka
     const isMatch = tokens.every(tok => {
       if (/^\d+$/.test(tok)) {
-        // Angka harus cocok sebagai kata utuh atau model (misal "15" tidak boleh cocok dengan "150W" atau "GT5")
         const regex = new RegExp(`(?:^|\\s|[^a-zA-Z0-9])${tok}(?:$|\\s|[^a-zA-Z0-9])`, 'i');
         return regex.test(fullName);
       }
@@ -152,7 +132,6 @@ export async function searchPhones(query, limit = 10) {
     }
   }
 
-  // Sorting relevansi
   results.sort((a, b) => {
     const q = query.toLowerCase();
     const aName = a.name.toLowerCase();
@@ -167,15 +146,9 @@ export async function searchPhones(query, limit = 10) {
   return results.slice(0, limit);
 }
 
-/**
- * Ambil rincian spesifikasi lengkap perangkat dari GSMArena
- * @param {string|number} slugOrId
- * @returns {Promise<{title: string, card: string, img: string|null}|null>}
- */
 export async function getDeviceDetail(slugOrId) {
   let targetSlug = String(slugOrId);
 
-  // Jika input berupa angka ID, cari slug dari indeks
   if (/^\d+$/.test(targetSlug)) {
     const index = await loadGSMArenaIndex();
     const found = (index.list || []).find(d => String(d[1]) === targetSlug);
@@ -218,7 +191,6 @@ export async function getDeviceDetail(slugOrId) {
     const out = [];
     out.push(`*SPESIFIKASI: ${title.toUpperCase()}*\n`);
 
-    // 1. Informasi & Rilis
     out.push(`*Informasi & Rilis*`);
     if (get('launch', 'announced')) out.push(`- Diumumkan: ${get('launch', 'announced')}`);
     if (get('launch', 'status')) out.push(`- Status: ${get('launch', 'status')}`);
@@ -226,7 +198,6 @@ export async function getDeviceDetail(slugOrId) {
     if (get('misc', 'price')) out.push(`- Estimasi Harga: ${get('misc', 'price')}`);
     out.push('');
 
-    // 2. Bodi & Ketahanan
     out.push(`*Bodi & Ketahanan*`);
     if (get('body', 'dimensions')) out.push(`- Dimensi: ${get('body', 'dimensions')}`);
     if (get('body', 'weight')) out.push(`- Bobot: ${get('body', 'weight')}`);
@@ -236,7 +207,6 @@ export async function getDeviceDetail(slugOrId) {
     if (ipKey) out.push(`- Ketahanan: ${tables['body'][ipKey]}`);
     out.push('');
 
-    // 3. Layar (Display)
     out.push(`*Layar (Display)*`);
     if (get('display', 'type')) out.push(`- Panel: ${get('display', 'type')}`);
     if (get('display', 'size')) out.push(`- Ukuran: ${get('display', 'size')}`);
@@ -244,7 +214,6 @@ export async function getDeviceDetail(slugOrId) {
     if (get('display', 'protection')) out.push(`- Proteksi: ${get('display', 'protection')}`);
     out.push('');
 
-    // 4. Dapur Pacu & Sistem
     out.push(`*Dapur Pacu & Sistem*`);
     if (get('platform', 'os')) out.push(`- OS: ${get('platform', 'os')}`);
     if (get('platform', 'chipset')) out.push(`- Chipset: ${get('platform', 'chipset')}`);
@@ -252,7 +221,6 @@ export async function getDeviceDetail(slugOrId) {
     if (get('platform', 'gpu')) out.push(`- GPU: ${get('platform', 'gpu')}`);
     out.push('');
 
-    // 5. Memori & Penyimpanan
     out.push(`*Memori & Penyimpanan*`);
     if (get('memory', 'internal')) out.push(`- Varian RAM/ROM: ${get('memory', 'internal')}`);
     if (get('memory', 'card slot')) out.push(`- Slot Memori: ${get('memory', 'card slot')}`);
@@ -260,7 +228,6 @@ export async function getDeviceDetail(slugOrId) {
     if (ufsKey) out.push(`- Standar Storage: ${tables['memory'][ufsKey]}`);
     out.push('');
 
-    // 6. Kamera Belakang
     out.push(`*Kamera Belakang*`);
     const camMainKey = Object.keys(tables['main camera'] || {}).find(k => ['single', 'dual', 'triple', 'quad', 'five'].includes(k));
     if (camMainKey) out.push(`- Modul Kamera: ${tables['main camera'][camMainKey]}`);
@@ -268,20 +235,17 @@ export async function getDeviceDetail(slugOrId) {
     if (get('main camera', 'video')) out.push(`- Perekaman Video: ${get('main camera', 'video')}`);
     out.push('');
 
-    // 7. Kamera Depan
     out.push(`*Kamera Depan*`);
     const camSelfKey = Object.keys(tables['selfie camera'] || {}).find(k => ['single', 'dual'].includes(k));
     if (camSelfKey) out.push(`- Kamera Selfie: ${tables['selfie camera'][camSelfKey]}`);
     if (get('selfie camera', 'video')) out.push(`- Video Selfie: ${get('selfie camera', 'video')}`);
     out.push('');
 
-    // 8. Baterai & Pengisian
     out.push(`*Baterai & Pengisian*`);
     if (get('battery', 'type')) out.push(`- Kapasitas: ${get('battery', 'type')}`);
     if (get('battery', 'charging')) out.push(`- Pengisian Daya: ${get('battery', 'charging')}`);
     out.push('');
 
-    // 9. Konektivitas & Sensor
     out.push(`*Konektivitas & Sensor*`);
     if (get('network', 'technology')) out.push(`- Jaringan: ${get('network', 'technology')}`);
     if (get('comms', 'wlan')) out.push(`- Wi-Fi: ${get('comms', 'wlan')}`);
@@ -292,7 +256,6 @@ export async function getDeviceDetail(slugOrId) {
     if (get('features', 'sensors')) out.push(`- Sensor: ${get('features', 'sensors')}`);
     out.push('');
 
-    // 10. Hasil Pengujian / Benchmark (jika ada)
     if (tables['our tests'] && Object.keys(tables['our tests']).length) {
       out.push(`*Hasil Pengujian / Benchmark*`);
       for (const [tk, tv] of Object.entries(tables['our tests'])) {

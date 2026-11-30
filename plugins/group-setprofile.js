@@ -9,7 +9,6 @@ import {
 let handler = async (m, { conn, args, text, command, usedPrefix }) => {
     const isDelete = /^(del|remove|reset|hapus)$/i.test(text || args[0] || '');
 
-    // Fitur Hapus Foto Profil Grup
     if (isDelete) {
         try {
             await m.react?.('⏳').catch(() => {});
@@ -23,7 +22,6 @@ let handler = async (m, { conn, args, text, command, usedPrefix }) => {
         }
     }
 
-    // Fitur Ganti Foto Profil Grup
     const startTime = Date.now();
     const mode = parsePPMode(text || args[0] || '');
 

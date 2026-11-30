@@ -1,9 +1,3 @@
-/*
- * @Author      : Joy Bot
- * @Feature     : Database Engine (SQLite & WAL Manager)
- * @Description : Mengelola inisialisasi SQLite, proxy in-memory database, batch debounce flush,
- *                sinkronisasi StoreLid, dan scheduler reset limit harian.
- */
 
 import Database from 'better-sqlite3';
 import { join } from 'path';
@@ -134,7 +128,6 @@ function createIndexedDbProxy() {
     const resolveProp = (prop) => {
         if (typeof prop !== 'string') return { resolved: prop, opposite: null };
         
-        // Direction 1: JID to LID
         if (prop.endsWith('@s.whatsapp.net')) {
             let lid = global.conn?.getLid ? global.conn.getLid(prop) : null;
             if (!lid && global.conn?.storeLid) {
@@ -145,7 +138,6 @@ function createIndexedDbProxy() {
             }
         }
         
-        // Direction 2: LID to JID
         if (prop.endsWith('@lid') && global.conn?.storeLid) {
             const phoneJid = global.conn.storeLid[prop];
             if (phoneJid && phoneJid !== prop) {
@@ -224,13 +216,11 @@ export function wrapStoreLid(conn) {
         rows.forEach(row => {
             if (typeof row.pn === 'string' && typeof row.lid === 'string') {
                 storeLidTarget[row.pn] = row.lid;
-                storeLidTarget[row.lid] = row.pn; // Bidirectional cache
+                storeLidTarget[row.lid] = row.pn;
                 
-                // Populate raw phone number lookup at startup
                 const rawPn = row.pn.split('@')[0];
                 storeLidTarget[rawPn] = row.lid;
 
-                // Pre-populate storeNumber in memory for immediate access
                 conn.storeNumber[row.lid] = rawPn;
                 conn.storeNumber[row.pn] = rawPn;
             }
@@ -357,7 +347,6 @@ export function initDatabase(dataDir) {
     const safeBakPath = join(dataDir, 'database.db.safe');
     const backupsDir = join(dataDir, 'backups');
 
-    // Auto-Recovery: Jika database.db tidak ada atau 0 byte (misal akibat git pull), pulihkan otomatis
     try {
         if (!existsSync(dbPath) || statSync(dbPath).size === 0) {
             if (existsSync(safeBakPath) && statSync(safeBakPath).size > 0) {
@@ -384,7 +373,6 @@ export function initDatabase(dataDir) {
     sqlite = new Database(dbPath);
     global.sqlite = sqlite;
 
-    // Simpan salinan database.db.safe jika database saat ini sehat
     try {
         if (existsSync(dbPath) && statSync(dbPath).size > 1024) {
             copyFileSync(dbPath, safeBakPath);
@@ -400,13 +388,11 @@ export function initDatabase(dataDir) {
 
     dbClosed = false;
 
-    // Checkpoint berkala per 12 jam
     if (checkpointInterval) clearInterval(checkpointInterval);
     checkpointInterval = setInterval(() => {
         performCheckpoint('PASSIVE');
     }, 12 * 60 * 60 * 1000);
 
-    // Inisialisasi tabel
     sqlite.prepare(`CREATE TABLE IF NOT EXISTS users (jid TEXT PRIMARY KEY, data TEXT)`).run();
     sqlite.prepare(`CREATE TABLE IF NOT EXISTS chats (jid TEXT PRIMARY KEY, data TEXT)`).run();
     sqlite.prepare(`CREATE TABLE IF NOT EXISTS settings (jid TEXT PRIMARY KEY, data TEXT)`).run();
@@ -424,7 +410,6 @@ export function initDatabase(dataDir) {
         };
     }
 
-    // Pasang struktur Proxy di memory
     global.db = {
         data: {
             users: createIndexedDbProxy(),

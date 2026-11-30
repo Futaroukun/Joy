@@ -45,7 +45,6 @@ function rankVideos(videos = [], query = '', limit = 5) {
     const views = Number(v.views) || 0
     const daysAgo = parseAgeInDays(v.ago)
 
-    // 1. Keyword match in title
     let matchedKw = 0
     for (const kw of keywords) {
       if (title.includes(kw)) matchedKw++
@@ -53,12 +52,10 @@ function rankVideos(videos = [], query = '', limit = 5) {
     const kwRatio = keywords.length > 0 ? matchedKw / keywords.length : 1
     score += kwRatio * 40
 
-    // 2. Exact phrase match
     if (cleanQ && title.includes(cleanQ)) {
       score += 30
     }
 
-    // 3. Author match (channel name contains keywords)
     for (const kw of keywords) {
       if (author.includes(kw)) {
         score += 15
@@ -66,16 +63,13 @@ function rankVideos(videos = [], query = '', limit = 5) {
       }
     }
 
-    // 4. Official music video / audio indicator
     if (/official\s*(music\s*video|video|audio|lyric|mv)|\(mv\)|\[mv\]/i.test(title)) {
       score += 10
     }
 
-    // 5. Popularity (views) - log scale up to 25 pts
     const viewScore = Math.min(25, Math.log10(views + 1) * 3.5)
     score += viewScore
 
-    // 6. Recency Boost
     if (isSeekingNew) {
       if (daysAgo <= 7) score += 35
       else if (daysAgo <= 30) score += 28
@@ -90,10 +84,8 @@ function rankVideos(videos = [], query = '', limit = 5) {
       else if (daysAgo <= 365) score += 2
     }
 
-    // 7. Base ranking preservation
     score += Math.max(0, 15 - originalIndex)
 
-    // 8. Negative penalty for karaoke/reaction if not asked
     if (!/reaction/i.test(q) && /reaction/i.test(title)) score -= 30
     if (!/karaoke/i.test(q) && /karaoke|instrumental|minus\s*one/i.test(title)) score -= 15
 

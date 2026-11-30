@@ -40,16 +40,10 @@ function saveWebp(command, output) {
     })
 }
 
-/**
- * Validasi Buffer
- */
 const isValidBuffer = (buffer) => {
     return Buffer.isBuffer(buffer) && buffer.length > 0
 }
 
-/**
- * Konversi gambar ke format WebP menggunakan FFMPEG dan safe-tmp.
- */
 async function imageToWebp(media) {
     if (!isValidBuffer(media)) throw new Error('Input media gambar kosong/tidak valid')
 
@@ -86,9 +80,6 @@ async function imageToWebp(media) {
     })
 }
 
-/**
- * Konversi video ke format WebP (stiker animasi).
- */
 async function videoToWebp(media) {
     if (!isValidBuffer(media)) throw new Error('Input media video kosong/tidak valid')
 
@@ -132,9 +123,6 @@ async function videoToWebp(media) {
     })
 }
 
-/**
- * Fungsi Inti Write Exif
- */
 async function writeExif(media, metadata) {
     if (!isValidBuffer(media)) return media
 
@@ -180,9 +168,6 @@ async function writeExif(media, metadata) {
     }
 }
 
-/**
- * Public function untuk stiker gambar.
- */
 async function writeExifImg(media, metadata) {
     try {
         const webp = await imageToWebp(media)
@@ -193,9 +178,6 @@ async function writeExifImg(media, metadata) {
     }
 }
 
-/**
- * Public function untuk stiker video.
- */
 async function writeExifVid(media, metadata) {
     try {
         const webp = await videoToWebp(media)

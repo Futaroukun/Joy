@@ -14,7 +14,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let handler = async (m, { conn, args, text, command, usedPrefix }) => {
     const isDelete = /^(del|remove|reset|hapus)$/i.test(text || args[0] || '');
 
-    // Fitur Hapus Foto Profil Bot
     if (isDelete) {
         try {
             await m.react?.('⏳').catch(() => {});
@@ -28,7 +27,6 @@ let handler = async (m, { conn, args, text, command, usedPrefix }) => {
         }
     }
 
-    // Fitur Ganti Foto Profil Bot
     const startTime = Date.now();
     const mode = parsePPMode(text || args[0] || '');
     const updateThumb = /--(thumb|local)/i.test(text || '');
@@ -70,7 +68,6 @@ let handler = async (m, { conn, args, text, command, usedPrefix }) => {
         const processed = await processProfilePicture(mediaBuffer, mode);
         await sendUpdatePPQuery(conn, null, processed.img);
 
-        // Update local thumbnail jika diminta
         if (updateThumb) {
             try {
                 const localThumbPath = path.join(__dirname, '..', 'src', 'thumbnail.jpg');

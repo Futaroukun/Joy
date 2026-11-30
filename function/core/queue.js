@@ -1,9 +1,3 @@
-/*
- * @Author      : Joy Bot
- * @Feature     : Task Concurrency Limiter & Queue Manager
- * @Description : Mengelola antrian pemrosesan tugas CPU-bound (FFmpeg, WebP, Scraper)
- *                untuk mencegah lonjakan CPU 100% dan OOM crash di lingkungan Termux.
- */
 
 export function createQueue(concurrency = 1, { maxPending = 10, waitTimeoutMs = 30000 } = {}) {
     if (!Number.isInteger(concurrency) || concurrency < 1) throw new RangeError('Invalid concurrency');
@@ -68,15 +62,8 @@ export function createQueue(concurrency = 1, { maxPending = 10, waitTimeoutMs = 
     return add;
 }
 
-/**
- * Task throttler khusus untuk operasi media berat (FFmpeg, Image/Video to WebP).
- * Dibatasi ke 1 tugas konversi dalam satu waktu agar CPU Termux tidak throttling/hang.
- */
 export const mediaTaskLimit = createQueue(1);
 
-/**
- * Helper untuk memberikan batas waktu maksimum pada Promise (mencegah hanging promise).
- */
 export function withTimeout(promise, ms = 60000, errorMsg = 'Task execution timed out', { onTimeout } = {}) {
     if (!ms || ms <= 0) return promise;
     let timer;

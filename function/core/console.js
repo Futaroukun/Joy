@@ -10,7 +10,6 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(__dirname);
 const { dependencies } = require(join(__dirname, "../../package.json"));
 
-// ── Pastel Color Palette ──────────────────────────────────────────────────────
 const p = {
     pink:    chalk.hex('#F9A8D4'),
     blue:    chalk.hex('#93C5FD'),
@@ -25,18 +24,15 @@ const p = {
     cyan:    chalk.hex('#67E8F9'),
 };
 
-// ── Strip ANSI for accurate terminal length calculation ───────────────────────
 function stripAnsi(str) {
     return str.replace(/\x1B\[[0-9;]*m/g, '');
 }
 
-// ── Format Bytes ──────────────────────────────────────────────────────────────
 function formatBytes(bytes) {
     const gb = bytes / (1024 ** 3);
     return `${gb.toFixed(1)} GB`;
 }
 
-// ── Format Phone Number ───────────────────────────────────────────────────────
 function formatPhone(num) {
     if (!num) return '-';
     const clean = String(num).replace(/\D/g, '');
@@ -46,7 +42,6 @@ function formatPhone(num) {
     return `+${clean}`;
 }
 
-// ── Frame Configuration (Optimized for Termux & VPS Web Consoles) ─────────────
 const W = 46;
 
 function top(title = '') {
@@ -79,7 +74,6 @@ function renderBar(pct, totalBlocks = 8) {
     return p.yellow('▰'.repeat(filled)) + p.dimgray('▱'.repeat(empty));
 }
 
-// ── Quick Dependency Test ─────────────────────────────────────────────────────
 const quickTest = async () => {
     const [ffmpeg, ffmpegWebp, convert, magick] = await Promise.all([
         cp.spawn('ffmpeg'),
@@ -100,7 +94,6 @@ const quickTest = async () => {
     return { ffmpeg, ffmpegWebp, imagemagick: convert || magick };
 };
 
-// ── Main Header ───────────────────────────────────────────────────────────────
 export async function headerLog() {
     console.clear();
 
@@ -109,7 +102,6 @@ export async function headerLog() {
     const memPct   = Math.round((usedMem / totalMem) * 100);
     const memStr   = `${formatBytes(usedMem)} / ${formatBytes(totalMem)} (${memPct}%)`;
 
-    // Multi-environment detection (Termux / Pterodactyl Container / Linux VPS)
     const isTermux = Boolean(process.env.TERMUX_VERSION) || os.platform() === 'android';
     const isContainer = Boolean(process.env.P_SERVER_UUID) || Boolean(process.env.CONTAINER);
     const envLabel = isTermux ? 'Termux Android' : (isContainer ? 'Linux Container' : `${os.platform()} (${os.arch()})`);
@@ -131,7 +123,6 @@ export async function headerLog() {
     console.log(row(p.blue.bold(' \\__/  \\___/  |_|    ') + p.gray(envLabel)));
     console.log(row(''));
 
-    // ── Bot Profile Section ───────────────────────────────────────────────────
     console.log(divider(p.peach('✦ BOT PROFILE ✦')));
     console.log(row(p.gray(' • Name    : ') + p.white.bold(global.info?.namabot || 'Joy')));
     console.log(row(p.gray(' • Number  : ') + p.yellow.bold(botNumberFormatted)));
@@ -139,13 +130,11 @@ export async function headerLog() {
     console.log(row(p.gray(' • Mode    : ') + p.blue('Multi-Device (Public)')));
     console.log(row(''));
 
-    // ── Watermark Hardcoded ───────────────────────────────────────────────────
     console.log(divider(p.purple('✦ AUTHOR & CREATOR ✦')));
     console.log(row(p.gray(' • Creator : ') + p.white.bold('Rafli')));
     console.log(row(p.gray(' • Contact : ') + p.cyan.bold('+62 838-5455-1575')));
     console.log(row(''));
 
-    // ── System Telemetry Section ──────────────────────────────────────────────
     console.log(divider(p.cyan('✦ SYSTEM TELEMETRY ✦')));
     console.log(row(p.gray(' • Status  : ') + p.green('● Connected ') + p.dimgray('(Online)')));
     console.log(row(p.gray(' • Memory  : ') + renderBar(memPct) + ' ' + p.white(memStr)));

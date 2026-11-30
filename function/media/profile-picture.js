@@ -1,12 +1,6 @@
 import sharp from 'sharp';
 import { S_WHATSAPP_NET, areJidsSameUser, jidNormalizedUser } from '@whiskeysockets/baileys';
 
-/**
- * Memproses buffer gambar menjadi 720x720 JPEG yang optimal untuk WhatsApp profile picture.
- * @param {Buffer} buffer
- * @param {'crop'|'full'|'blur'|'fit'|'black'|'white'} [mode='crop']
- * @returns {Promise<{ img: Buffer, origWidth: number, origHeight: number, format: string, mode: string, sizeBytes: number }>}
- */
 export async function processProfilePicture(buffer, mode = 'crop') {
     if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
         throw new Error('Buffer gambar tidak valid atau kosong.');
@@ -25,7 +19,6 @@ export async function processProfilePicture(buffer, mode = 'crop') {
         let outputBuffer;
 
         if (normalizedMode === 'full' || normalizedMode === 'blur') {
-            // Mode Full Blur: Gambar asli di tengah + background blur estetik dari gambar yang sama
             const bg = await sharp(buffer, { failOnError: false })
                 .rotate()
                 .resize(64, 64, { fit: 'cover' })
@@ -47,7 +40,6 @@ export async function processProfilePicture(buffer, mode = 'crop') {
                 .toBuffer();
 
         } else if (normalizedMode === 'fit' || normalizedMode === 'black') {
-            // Mode Fit Black: Full foto dengan frame hitam tanpa potong
             outputBuffer = await sharp(buffer, { failOnError: false })
                 .rotate()
                 .resize(targetSize, targetSize, {
@@ -59,7 +51,6 @@ export async function processProfilePicture(buffer, mode = 'crop') {
                 .toBuffer();
 
         } else if (normalizedMode === 'white') {
-            // Mode Fit White: Full foto dengan frame putih
             outputBuffer = await sharp(buffer, { failOnError: false })
                 .rotate()
                 .resize(targetSize, targetSize, {
@@ -71,7 +62,6 @@ export async function processProfilePicture(buffer, mode = 'crop') {
                 .toBuffer();
 
         } else {
-            // Mode Default: 1:1 Smart Center Crop (Presisi & Tajam)
             outputBuffer = await sharp(buffer, { failOnError: false })
                 .rotate()
                 .resize(targetSize, targetSize, {
@@ -92,7 +82,6 @@ export async function processProfilePicture(buffer, mode = 'crop') {
             sizeBytes: outputBuffer.length
         };
     } catch (sharpError) {
-        // Fallback jika sharp mengalami kendala
         try {
             const { Jimp } = await import('jimp');
             const j = await Jimp.read(buffer);
@@ -121,15 +110,7 @@ export async function processProfilePicture(buffer, mode = 'crop') {
     }
 }
 
-/**
- * Ekstraksi media buffer dari berbagai sumber: quoted message, direct media, atau URL
- * @param {object} m
- * @param {object} conn
- * @param {string} [text='']
- * @returns {Promise<{ buffer: Buffer, source: string, mime: string }>}
- */
 export async function extractMediaBuffer(m, conn, text = '') {
-    // 1. Cek apakah ada URL gambar di argumen teks
     const urlMatch = text.match(/https?:\/\/[^\s]+(?:\.png|\.jpe?g|\.webp|\.gif|\.bmp|\.avif|\?.*|$)/i);
     if (urlMatch) {
         try {
@@ -142,7 +123,6 @@ export async function extractMediaBuffer(m, conn, text = '') {
         }
     }
 
-    // 2. Cek quoted message
     const q = m.quoted ? m.quoted : m;
     const mime = (q.msg || q).mimetype || q.mediaType || '';
 
@@ -157,7 +137,6 @@ export async function extractMediaBuffer(m, conn, text = '') {
         }
     }
 
-    // 3. Cek direct m download jika m bukan quoted
     if (m.mediaMessage && typeof m.download === 'function') {
         try {
             const buffer = await m.download();
@@ -170,12 +149,6 @@ export async function extractMediaBuffer(m, conn, text = '') {
     throw new Error('Tidak ditemukan gambar, stiker, atau URL gambar yang valid.');
 }
 
-/**
- * Eksekusi update profile picture ke server WhatsApp
- * @param {object} conn
- * @param {string} jid
- * @param {Buffer} imgBuffer
- */
 export async function sendUpdatePPQuery(conn, jid, imgBuffer) {
     const myJid = conn.user?.jid || conn.user?.id || '';
     const isMe = !jid || (myJid && areJidsSameUser(jid, myJid));
@@ -197,11 +170,6 @@ export async function sendUpdatePPQuery(conn, jid, imgBuffer) {
     });
 }
 
-/**
- * Eksekusi hapus profile picture di server WhatsApp
- * @param {object} conn
- * @param {string} jid
- */
 export async function sendDeletePPQuery(conn, jid) {
     const myJid = conn.user?.jid || conn.user?.id || '';
     const isMe = !jid || (myJid && areJidsSameUser(jid, myJid));
@@ -218,11 +186,6 @@ export async function sendDeletePPQuery(conn, jid) {
     });
 }
 
-/**
- * Parsing opsi mode dari argumen input
- * @param {string} text
- * @returns {'crop'|'full'|'blur'|'fit'|'black'|'white'}
- */
 export function parsePPMode(text = '') {
     const lower = String(text).toLowerCase();
     if (/\b(full|blur|panjang)\b/i.test(lower)) return 'full';

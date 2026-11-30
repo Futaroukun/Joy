@@ -1,8 +1,3 @@
-/*
- * @Author      : Rafli
- * @Feature     : YouTube MP3 Downloader Scraper (Convert1s + Ytmp3 Fallback)
- * @Description : Ekstraksi audio YouTube / YouTube Music 320kbps via Convert1s API & Ytmp3 Engine
- */
 
 import axios from 'axios';
 
@@ -135,10 +130,8 @@ export async function downloadAudio(inputUrlOrId) {
 
   const canonicalUrl = `https://www.youtube.com/watch?v=${videoId}`;
 
-  // 1. Coba via Convert1s
   let res = await convertViaConvert1s(canonicalUrl, 'mp3', '320k');
 
-  // 2. Fallback via Ytmp3
   if (!res?.url) {
     res = await convertViaYtmp3(videoId, 'mp3');
   }

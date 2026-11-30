@@ -95,7 +95,6 @@ export async function resolveSenderAuth(conn, m, senderLID, botLid) {
         userDb = global.db.data.users[senderLID] || {};
         syncUserAge(userDb);
 
-        // ── Resolve Sender Phone Number & LID Real-Time ──
         const senderRaw = m.sender.split('@')[0].split(':')[0].replace(/[^0-9]/g, "");
 
         if (m.sender.endsWith('@lid')) {
@@ -116,7 +115,6 @@ export async function resolveSenderAuth(conn, m, senderLID, botLid) {
             }
         }
 
-        // ── Cek Permissions (isROwner, isOwner, isPremium) ──
         const cleanDevSet = getDevSet();
         const cleanStaticOwnersSet = getStaticOwnerSet();
         const ownersDb = global.db?.data?.owners || {};

@@ -1,9 +1,3 @@
-/*
- * @Author      : Rafli
- * @Feature     : Google Gemini AI Multi-Provider Engine (Gemini API, Web Scraper & Vision/Image)
- * @Description : Engine Gemini AI terpadu dengan dukungan Vision, Dokumen, Text-to-Image, Image-to-Image, dan Multi-turn Conversation
- * @Version     : 4.1 (Full Context & Multi-turn Session Support)
- */
 
 import axios from 'axios';
 import { fileTypeFromBuffer } from 'file-type';
@@ -48,7 +42,6 @@ function createResponseObject(reply, extra = {}) {
 }
 
 export async function chat(messages = [], fileBuffer = null, options = {}) {
-    // Normalisasi format messages (bisa berupa string atau array pesan)
     const msgs = Array.isArray(messages) ? [...messages] : [{ role: 'user', content: String(messages) }];
 
     const userMsg = [...msgs].reverse().find(m => m.role === 'user');
@@ -62,7 +55,6 @@ export async function chat(messages = [], fileBuffer = null, options = {}) {
 
     const apiKey = process.env.GEMINI_API_KEY || '';
 
-    // ── Mode 1: Google AI Studio API (Jika API Key Disediakan) ─────────────────
     if (apiKey) {
         try {
             const systemInstructionText = systemPrompt || undefined;
@@ -121,7 +113,6 @@ export async function chat(messages = [], fileBuffer = null, options = {}) {
         }
     }
 
-    // ── Mode 2: Gemini Web Client (Menggunakan Cookie atau Guest Fallback) ────
     try {
         if (!auth) {
             auth = await startSession();
@@ -130,7 +121,6 @@ export async function chat(messages = [], fileBuffer = null, options = {}) {
         const isGuest = !auth?.atToken;
         const targetChatId = isGuest ? null : chatId;
 
-        // Jika sesi baru atau mode guest (tanpa atToken), sertakan instruksi sistem dan riwayat ke prompt
         let sendPrompt = prompt;
         if (!targetChatId) {
             const nonSys = msgs.filter(m => m.role !== 'system');
@@ -148,7 +138,6 @@ export async function chat(messages = [], fileBuffer = null, options = {}) {
         try {
             webRes = await webChat(sendPrompt, auth, targetChatId, options.onChunk, fileBuffer, options.fileName);
         } catch (err) {
-            // Auto-recovery jika sesi Google expired/bermasalah: buat sesi baru dan ulangi dengan prompt history
             if (targetChatId || auth) {
                 console.warn('[GEMINI WEB] Sesi lama bermasalah, mencoba sesi baru:', err.message);
                 auth = await startSession();

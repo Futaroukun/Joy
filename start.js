@@ -28,7 +28,7 @@ if (!existsSync(npmrcFile)) {
 const RESTART_EXIT_CODE = 42;
 
 const MAX_CRASH_RESTART = 5;
-const CRASH_WINDOW_MS   = 60_000; // 1 menit
+const CRASH_WINDOW_MS   = 60_000;
 const RESTART_DELAY_MS  = 3_000;
 const MAX_REBUILD_ATTEMPTS = 2;
 

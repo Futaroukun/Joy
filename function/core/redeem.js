@@ -1,8 +1,3 @@
-/*
- * @Author      : Rafli / Joy Bot
- * @Feature     : Redeem Code Engine
- * @Description : Manajemen penyimpanan, pembuatan, validasi, dan penukaran kode redeem.
- */
 
 import fs from 'fs'
 import path from 'path'
@@ -77,7 +72,7 @@ export function createCode({ code, rewards = {}, quota = 10, durationMs = 0, cre
             premDays: Math.max(0, parseInt(rewards.premDays) || 0)
         },
         quota: Math.max(1, parseInt(quota) || 1),
-        claimed: [], // Array of { jid, time }
+        claimed: [],
         createdAt: now,
         expiresAt,
         creator
@@ -140,7 +135,6 @@ export function claimCode(code, userJid) {
         }
     }
 
-    // Catat klaim
     item.claimed.push({
         jid: userJid,
         time: now

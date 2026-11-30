@@ -1,8 +1,3 @@
-/*
-- @Feature: Gemini AI Web Client (Chat, Web Search, Text-to-Image & Image-to-Image)
-- @Base: https://gemini.google.com
-- @Developer: ZennzXD (Adapted for Joy Bot ESM with Auto-Recovery & Session Fallback)
-*/
 
 import https from 'https'
 import fs from 'fs'
@@ -228,7 +223,6 @@ export async function startSession(cookieInput = null, forceGuest = false) {
   const atToken = atMatch ? atMatch[1] : null
   const fSid = sidMatch ? sidMatch[1] : null
 
-  // Jika cookie kedaluwarsa (atToken hilang tapi ada cookie), otomatis fallback ke guest session
   if (!atToken && Object.keys(cookies).length > 0 && !forceGuest) {
     console.warn('[GEMINI-WEB] Cookie expired / session revoked, switching to guest session')
   }

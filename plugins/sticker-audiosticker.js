@@ -301,7 +301,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
                 messageSecret: randomBytes(32)
             }
         })
-        // Keep the sticker visible to relayMessage; append audio unsupported by older schemas.
         payload[RAW] = [[26, stickerBytes]]
 
         await relayRawPayload(conn, m.chat, payload)

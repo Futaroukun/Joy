@@ -13,7 +13,6 @@ function isPM2() {
 const handler = async (m, { conn, isOwner }) => {
     if (!isOwner) return m.reply('Fitur ini khusus untuk owner.');
 
-    // Bersihkan database & tutup socket WhatsApp secara rapi sebelum keluar
     const gracefulCleanup = async () => {
         try {
             if (conn?.sendPresenceUpdate) {
@@ -51,7 +50,6 @@ const handler = async (m, { conn, isOwner }) => {
         }
 
     } else if (typeof process.send === 'function') {
-        // node start.js (Supervisor dengan IPC): kirim exit code 42
         await m.reply('Memulai restart...\n_Runtime: node (supervisor start.js)_');
         setTimeout(async () => {
             await gracefulCleanup();
@@ -59,7 +57,6 @@ const handler = async (m, { conn, isOwner }) => {
         }, 800);
 
     } else {
-        // node main.js langsung (standalone)
         await m.reply('Memulai restart...\n_Runtime: node (standalone)_');
         setTimeout(async () => {
             await gracefulCleanup();

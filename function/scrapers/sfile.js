@@ -1,8 +1,3 @@
-/*
-- @Author     : Rafli
-- @Feature    : Sfile.co Core Manager
-- @Description: Toolkit Sfile.co terintegrasi: Search, Direct Downloader (bypass ads/fingerprint), Resumable Chunk Uploader, Account Manager (Balance, Revenues, My Files).
-*/
 
 import axios from 'axios';
 import * as cheerio from 'cheerio';
@@ -47,9 +42,6 @@ class SfileService {
         }
     }
 
-    /**
-     * Otentikasi ke Akun Sfile.co
-     */
     async login(email = this.config.email, password = this.config.password) {
         if (!email || !password) throw new Error('Email dan password Sfile belum dikonfigurasi.');
 
@@ -100,15 +92,11 @@ class SfileService {
         return authCookies;
     }
 
-    /**
-     * Memastikan session cookie aktif atau login ulang jika kedaluwarsa
-     */
     async ensureSession() {
         if (!this.config.cookie || (Date.now() - this.config.lastLogin > 12 * 60 * 60 * 1000)) {
             return await this.login();
         }
 
-        // Tes validitas cookie
         try {
             const check = await axios.get('https://sfile.co/user/v1/', {
                 headers: { 'User-Agent': UA, 'Cookie': this.config.cookie },
@@ -125,9 +113,6 @@ class SfileService {
         return await this.login();
     }
 
-    /**
-     * 1. PENCARIAN FILE DI SFILE.CO
-     */
     async search(query, page = 1) {
         if (!query) throw new Error('Masukkan kata kunci pencarian.');
         const url = `https://sfile.co/search?q=${encodeURIComponent(query)}&page=${page}`;
@@ -157,16 +142,11 @@ class SfileService {
         return results;
     }
 
-    /**
-     * 2. BYPASS IKLAN & AMBIL DIRECT DOWNLOAD LINK
-     */
     async download(url) {
         if (!url || !url.includes('sfile.co/')) throw new Error('URL sfile tidak valid.');
 
-        // Format normalisasi URL
         const cleanUrl = url.trim().replace(/^http:\/\//i, 'https://');
 
-        // [Langkah 1] Ambil data halaman detail
         const res1 = await axios.get(cleanUrl, {
             headers: { 'User-Agent': UA },
             timeout: 20000
@@ -182,7 +162,6 @@ class SfileService {
 
         const cookies = res1.headers['set-cookie']?.map(c => c.split(';')[0]).join('; ') || '';
 
-        // [Langkah 2] Kunjungi halaman interstitial
         const res2 = await axios.get(dwUrl, {
             headers: {
                 'User-Agent': UA,
@@ -192,7 +171,6 @@ class SfileService {
             timeout: 20000
         });
 
-        // [Langkah 3] Ekstrak URL file langsung via regex dari script interstitial
         const match = res2.data.match(/https:\\\/\\\/download\d*\.sfile\.co\\\/downloadfile\\\/[^"'\s]+/i) ||
                       res2.data.match(/https:\\\/\\\/sfile\.co\\\/download\\\/[^"'\s]+/i);
 
@@ -202,7 +180,6 @@ class SfileService {
 
         const directDownloadUrl = match[0].replace(/\\\//g, '/');
 
-        // [Langkah 4] Ambil info header & metadata file
         const head = await axios.head(directDownloadUrl, {
             headers: {
                 'User-Agent': UA,
@@ -233,9 +210,6 @@ class SfileService {
         };
     }
 
-    /**
-     * 3. UPLOAD FILE KE AKUN SFILE (ATAU GUEST JIKA TANPA AKUN)
-     */
     async upload(fileBuffer, fileName, description = 'Uploaded via Joy WhatsApp Bot') {
         if (!fileBuffer || !Buffer.isBuffer(fileBuffer)) throw new Error('Buffer file tidak valid.');
 
@@ -298,9 +272,6 @@ class SfileService {
         };
     }
 
-    /**
-     * 4. CEK STATISTIK & SALDO PENDAPATAN AKUN SFILE
-     */
     async getAccountStats() {
         const authCookies = await this.ensureSession();
         const res = await axios.get('https://sfile.co/user/v1/revenues', {
@@ -330,9 +301,6 @@ class SfileService {
         };
     }
 
-    /**
-     * 5. DAFTAR FILE SAYA DI SFILE
-     */
     async getMyFiles() {
         const authCookies = await this.ensureSession();
         const res = await axios.get('https://sfile.co/user/v1/files', {
@@ -347,7 +315,6 @@ class SfileService {
         const totalDownloads = text.match(/Total Downloads\s*([\d.]+)/i)?.[1] || '0';
 
         const fileItems = [];
-        // Gunakan selector spesifik item file Sfile
         $('a[data-file-name-display]').each((_, a) => {
             const href = $(a).attr('href');
             const name = $(a).text().trim();
@@ -356,7 +323,6 @@ class SfileService {
             }
         });
 
-        // Fallback jika tidak ada atribut data-file-name-display
         if (fileItems.length === 0) {
             $('a').each((_, a) => {
                 const href = $(a).attr('href') || '';

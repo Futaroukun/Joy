@@ -42,18 +42,15 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         
         const apiBase = 'https://honor-of-kings.fandom.com/api.php'
         
-        // 1. CARI HERO
         const searchRes = await fetch(`${apiBase}?action=query&list=search&srsearch=${text}&limit=1&format=json`)
         const searchJson = await searchRes.json()
         
-        // Kalau hasil pencarian kosong, lempar error khusus
         if (!searchJson.query?.search?.length) {
             throw new Error('Hero_Not_Found')
         }
         
         const pageTitle = searchJson.query.search[0].title
         
-        // 2. AMBIL DETAIL HALAMAN
         const detailRes = await fetch(`${apiBase}?action=parse&page=${pageTitle}&prop=text|images&format=json&disablepp=1`)
         const detailJson = await detailRes.json()
         
@@ -64,17 +61,13 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         const html = detailJson.parse.text['*']
         const $ = cheerio.load(html)
         
-        // 3. AMBIL GAMBAR (DENGAN SAFE FALLBACK)
         let imageUrl = $('.portable-infobox .pi-image-thumbnail').attr('src')
         if (imageUrl) {
             imageUrl = imageUrl.split('/revision')[0]
         } else {
-            // Gambar default yang stabil (Logo HoK dari Wikipedia)
-            // Gambar wikia static sering error/forbidden buat bot
             imageUrl = 'https://upload.wikimedia.org/wikipedia/en/thumb/e/e6/Honor_of_Kings_Logo.png/250px-Honor_of_Kings_Logo.png'
         }
         
-        // 4. SCRAPING INFO
         let infoBoxData = []
         $('.portable-infobox .pi-item').each((i, el) => {
             if ($(el).hasClass('pi-data')) {
@@ -90,7 +83,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
             }
         })
         
-        // 5. SCRAPING SKILL
         let skills = []
         let abilityHeader = $('h2').filter((i, el) => $(el).text().trim().includes('Abilities') || $(el).text().trim().includes('Skills'))
         
@@ -148,7 +140,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
             return { label, ...s }
         })
         
-        // 6. SCRAPING LORE
         const getSectionContent = (keywords) => {
             let content = ''
             $('h2, h3').each((i, el) => {
@@ -186,7 +177,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
             isLoreTruncated = true
         }
 
-        // 7. TRANSLATE
         const translateQueue = [
             translate(loreText, 'id'),
             ...skills.map(s => translate(s.desc, 'id'))
@@ -211,7 +201,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         const faction = infoBoxData.find(d => d.label?.toLowerCase() === 'faction')?.value || 'N/A'
         const price = infoBoxData.find(d => d.label?.toLowerCase() === 'price')?.value || 'N/A'
 
-        // 8. SUSUN PESAN
         let captionMessage = `*HONOR OF KINGS HERO PROFILE*\n` +
             `---------------------------------------\n` +
             `Hero: *${pageTitle.toUpperCase()}* (Species: ${species})\n` +
@@ -240,7 +229,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
             try { await conn.sendMessage(m.chat, { delete: loadingMsg.key }) } catch {}
         }
         
-        // 9. KIRIM PESAN (SAFE MODE)
         try {
             await conn.sendMessage(m.chat, {
                 image: { url: imageUrl },
@@ -251,7 +239,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
                 text: detailMessage.trim()
             }, { quoted: m })
         } catch (sendErr) {
-            // Jika gambar gagal, kirim teks saja
             console.log('Gambar error, kirim teks only')
             const fallbackMessage = captionMessage + '\n\n' + detailMessage
             await m.reply(fallbackMessage.trim())
@@ -263,7 +250,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
             try { await conn.sendMessage(m.chat, { delete: loadingMsg.key }) } catch {}
         }
         
-        // --- PESAN ERROR YANG DIMINTA ---
         m.reply(`*Hero tidak ditemukan.*\n\nPastikan nama hero sudah benar. Contoh: \`${usedPrefix + command} Lu Ban\``)
     }
 }

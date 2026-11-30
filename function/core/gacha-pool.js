@@ -33,23 +33,14 @@ function savePool() {
   }
 }
 
-/**
- * Mendapatkan jumlah total nomor aktif dalam pool
- */
 export function getPoolCount() {
   return loadPool().size;
 }
 
-/**
- * Mendapatkan seluruh daftar nomor aktif
- */
 export function getAllPool() {
   return Array.from(loadPool());
 }
 
-/**
- * Menambahkan nomor baru yang terverifikasi aktif ke pool (otomatis deduplikasi)
- */
 export function addNumbersToPool(numbers) {
   if (!numbers) return 0;
   const list = Array.isArray(numbers) ? numbers : [numbers];
@@ -72,9 +63,6 @@ export function addNumbersToPool(numbers) {
   return addedCount;
 }
 
-/**
- * Mengambil 1 nomor acak dari database pool lokal
- */
 export function getRandomFromPool() {
   const pool = loadPool();
   if (pool.size === 0) return null;

@@ -1,9 +1,3 @@
-/*
- * @Author      : Rafli / Joy Bot
- * @Feature     : Atomic Multi-File Auth State
- * @Description : Penyimpanan sesi Baileys berbasis atomic write dan auto-recovery backup untuk mencegah kerusakan sesi (0 byte) di Termux.
- * @Reference   : WhiskeySockets/Baileys PR #2855
- */
 
 import { Mutex } from 'async-mutex';
 import { mkdir, readFile, stat, unlink, writeFile, rename } from 'fs/promises';
@@ -24,12 +18,6 @@ const getFileLock = (path) => {
 
 const fixFileName = (file) => file?.replace(/\//g, '__')?.replace(/:/g, '-');
 
-/**
- * Multi-file auth state dengan atomic write dan backup auto-recovery.
- * Menjamin file creds.json tidak pernah terpotong (0 byte) saat Termux dimatikan mendadak.
- *
- * @param {string} folder Direktori folder sesi
- */
 export const useAtomicAuthState = async (folder) => {
     const writeData = async (data, file) => {
         const filePath = join(folder, fixFileName(file));
@@ -59,7 +47,6 @@ export const useAtomicAuthState = async (folder) => {
                     const data = await readFile(filePath, { encoding: 'utf-8' });
                     return JSON.parse(data, BufferJSON.reviver);
                 } catch (error) {
-                    // Jika creds.json rusak/kosong, coba pulihkan dari backup
                     if (file === 'creds.json') {
                         const bakPath = `${filePath}.bak`;
                         if (existsSync(bakPath)) {
@@ -109,7 +96,6 @@ export const useAtomicAuthState = async (folder) => {
 
     const creds = (await readData('creds.json')) || initAuthCreds();
 
-    // Buat initial backup jika creds.json sudah ada dan valid
     if (creds?.me?.id) {
         try {
             const credsPath = join(folder, 'creds.json');

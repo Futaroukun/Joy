@@ -364,7 +364,6 @@ export async function dispatchCommand(conn, m, pluginIndex, ctx) {
     let _args = [];
     let args = [];
 
-    // A. Cek Custom Prefix Plugin (jika hasCustomPrefix terdeteksi)
     if (hasCustomPrefix && m.text) {
         for (let i = 0; i < pluginIndex.customPrefixPlugins.length; i++) {
             const item = pluginIndex.customPrefixPlugins[i];
@@ -398,7 +397,6 @@ export async function dispatchCommand(conn, m, pluginIndex, ctx) {
         }
     }
 
-    // B. Direct O(1) Map Lookup & Regex Fallback untuk standard command
     if (!targetEntry && isCommand && usedPrefix && m.text) {
         noPrefix = m.text.slice(usedPrefix.length);
         let trimmed = noPrefix.trim();
@@ -411,7 +409,6 @@ export async function dispatchCommand(conn, m, pluginIndex, ctx) {
         targetEntry = matchPluginCommand(command, pluginIndex);
     }
 
-    // C. Eksekusi Plugin yang cocok
     if (targetEntry) {
         const { name, plugin } = targetEntry;
         m.plugin = name;

@@ -1,8 +1,3 @@
-/*
-  - @Author: Joy / DeepChat Engine
-  - @Feature: DeepChat Multi-Model AI Client
-  - @Description: Client API DeepChat dengan auto-topup, auto-session, format WhatsApp, dan multi-model.
-*/
 
 import { createHmac, createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
@@ -199,9 +194,6 @@ function resolveImageBuffer(buffer, mimeType = 'image/jpeg') {
     }
 }
 
-/**
- * Konversi tabel markdown ke list baris WhatsApp
- */
 function convertMarkdownTable(text) {
     const lines = text.split('\n')
     const result = []
@@ -245,41 +237,29 @@ function convertMarkdownTable(text) {
     return result.join('\n')
 }
 
-/**
- * Format Markdown standar ke format teks WhatsApp
- */
 export function formatWA(text) {
     if (!text || typeof text !== 'string') return ''
 
-    // 1. Bersihkan token internal OpenAI / DeepChat
     text = text.replace(/\uE200[^\uE201]*\uE201/g, '').replace(/[\uE200-\uE2FF]/g, '')
 
-    // 2. Format tabel markdown ke list baris
     text = convertMarkdownTable(text)
 
-    // 3. Konversi heading markdown (#, ##, ###) -> *Teks*
     text = text.replace(/^#{1,6}\s+(.+)$/gm, '*$1*')
 
-    // 4. Konversi bold: **teks** dan __teks__ -> *teks*
     text = text.replace(/(?:\*\*|__)(.*?)(?:\*\*|__)/gs, (match, p1) => {
         const content = p1.trim()
         if (!content) return ''
         return `*${content}*`
     })
 
-    // 5. Konversi strikethrough: ~~teks~~ -> ~teks~
     text = text.replace(/~~(.*?)~~/gs, '~$1~')
 
-    // 6. Konversi markdown link: [teks](url) -> *teks* (url)
     text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '*$1* ($2)')
 
-    // 7. Konversi bullet point markdown (* item, - item, + item) -> • item
     text = text.replace(/^[\s]*[-*+]\s+(.+)$/gm, '• $1')
 
-    // 8. Konversi horizontal line (---, ***, ___) -> pembatas
     text = text.replace(/^[-*_]{3,}$/gm, '────────────────────────────')
 
-    // 9. Rapikan multiple whitespace & newline
     text = text.replace(/\n{3,}/g, '\n\n')
 
     return text.trim()

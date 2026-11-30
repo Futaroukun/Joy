@@ -1,9 +1,3 @@
-/*
- * @Author      : Rafli
- * @Feature     : Pi AI Core Engine (Inflection AI)
- * @Description : Empathetic Personal AI with Multi-turn Memory, SSE Streaming, and Auto-Recovery
- * @Version     : 1.0 (Clean Architecture & Bypass Cloudflare)
- */
 
 import axios from 'axios';
 
@@ -17,9 +11,6 @@ const CONFIG = {
 };
 
 export const pi = {
-  /**
-   * Membuat sesi percakapan baru di Pi AI dan mengambil cookie __Host-session
-   */
   createSession: async () => {
     try {
       const res = await axios.post(
@@ -46,16 +37,10 @@ export const pi = {
     }
   },
 
-  /**
-   * Mengirim pesan ke Pi AI dengan streaming SSE
-   * @param {string} prompt Teks pertanyaan/pesan
-   * @param {object} options Opsi sesi { cookie, retryCount }
-   */
   chat: async (prompt, options = {}) => {
     const retryCount = options.retryCount || 0;
     let cookie = options.cookie;
 
-    // Jika belum ada cookie sesi, buat sesi baru
     if (!cookie) {
       const session = await pi.createSession();
       if (!session?.cookie) {
@@ -119,7 +104,6 @@ export const pi = {
       });
 
     } catch (error) {
-      // Auto-recovery jika cookie expired (401 Unauthorized)
       if (retryCount === 0 && (error.response?.status === 401 || error.response?.status === 403)) {
         console.log('[Pi AI] Sesi kedaluwarsa, memperbarui sesi...');
         const newSession = await pi.createSession();

@@ -1,8 +1,3 @@
-/*
-- @Author     : Rafli
-- @Feature    : BMKG Weather, Air Quality, Marine, Extreme Weather & PVMBG VONA
-- @Description: Layanan lengkap prakiraan cuaca 3 hari BMKG, pemantauan kualitas udara (PM2.5/AQI), cuaca maritim & tinggi gelombang, peringatan dini cuaca ekstrem BMKG, serta peringatan abu vulkanik & erupsi gunung api PVMBG MAGMA Indonesia.
-*/
 
 import axios from 'axios'
 import fs from 'fs'
@@ -17,9 +12,6 @@ const BMKG_HEADERS = {
 const WILAYAH_FILE = path.join(process.cwd(), 'data', 'wilayah_kota.json')
 let cachedWilayahList = null
 
-/**
- * Muat daftar wilayah/kota (514 kabupaten & kota di Indonesia)
- */
 export function loadWilayahList() {
     if (cachedWilayahList) return cachedWilayahList
     try {
@@ -33,15 +25,11 @@ export function loadWilayahList() {
     return []
 }
 
-/**
- * Cari kode adm4 berdasarkan nama kota/kabupaten
- */
 export function searchCityRegion(query) {
     const list = loadWilayahList()
     const q = (query || '').toLowerCase().trim()
     if (!q) return null
 
-    // Cek jika input adalah kode adm4 langsung (misal: 31.71.01.1001)
     if (/^\d{2}\.\d{2}\.\d{2}\.\d{4}$/.test(q)) {
         return { adm4: q, name: `Kode Wilayah ${q}`, clean: q, isKota: true }
     }
@@ -68,9 +56,6 @@ export function searchCityRegion(query) {
     return found || null
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 1. PRAKIRAAN CUACA BMKG (3 HARI)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export async function getWeatherForecast(query) {
     const region = searchCityRegion(query)
@@ -90,7 +75,6 @@ export async function getWeatherForecast(query) {
         throw new Error(`Data prakiraan cuaca untuk ${region.name} belum tersedia di server BMKG.`)
     }
 
-    // Flatten daftar cuaca jika dalam bentuk array multi-dimensi (per-hari)
     const allForecasts = cuacaBlocks.flat()
     if (allForecasts.length === 0) {
         throw new Error(`Data prakiraan cuaca kosong untuk ${region.name}.`)
@@ -111,7 +95,6 @@ export async function getWeatherForecast(query) {
         `╰━━━━━━━━━━━━━━━━━━━━━━━\n\n` +
         `*Prakiraan Waktu Mendatang:*\n`
 
-    // Tampilkan 4 periode prakiraan berikutnya
     const upcoming = allForecasts.slice(1, 5)
     upcoming.forEach((item, idx) => {
         const timeStr = item.local_datetime || item.datetime || '-'
@@ -130,22 +113,17 @@ export async function getWeatherForecast(query) {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 2. KUALITAS UDARA & INDEKS POLUSI (PM2.5 / AQI)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export async function getAirQuality(query) {
     let lat = null
     let lon = null
     let locationName = query
 
-    // Coba ambil koordinat dari indeks lokal kota terlebih dahulu
     const region = searchCityRegion(query)
     if (region) {
         locationName = region.name
     }
 
-    // Geocoding via Open-Meteo untuk akurasi koordinat global / Indonesia
     try {
         const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(region?.clean || query)}&count=1&language=id&country_code=ID`
         const geoRes = await axios.get(geoUrl, { timeout: 8000 })
@@ -158,7 +136,6 @@ export async function getAirQuality(query) {
     } catch {}
 
     if (!lat || !lon) {
-        // Fallback default Jakarta jika geocoding gagal
         lat = -6.2088
         lon = 106.8456
         locationName = `${query} (Default Koordinat)`
@@ -209,9 +186,6 @@ export async function getAirQuality(query) {
     return { text: card, aqi, statusLabel }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 3. CUACA MARITIM & TINGGI GELOMBANG BMKG
-// ─────────────────────────────────────────────────────────────────────────────
 
 export async function getMaritimeForecast(query) {
     const metaUrl = 'https://maritim.bmkg.go.id/marine2026-data/meta/area_province.json'
@@ -230,7 +204,6 @@ export async function getMaritimeForecast(query) {
 
     const q = (query || '').toLowerCase().trim()
     if (!q) {
-        // Tampilkan 8 perairan populer jika user tidak memberikan parameter
         const popular = allAreas.slice(0, 8)
         let listText = `╭── ✦ *CUACA MARITIM BMKG* ✦\n` +
             `Gunakan perintah: \`.maritim <nama perairan>\`\n` +
@@ -285,9 +258,6 @@ export async function getMaritimeForecast(query) {
     return { text: card, matched }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 4. PERINGATAN DINI CUACA EKSTREM BMKG (NOWCASTING)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export async function getWeatherAlerts(limit = 5) {
     const rssUrl = 'https://www.bmkg.go.id/alerts/nowcast/id/rss.xml'
@@ -337,12 +307,8 @@ export async function getWeatherAlerts(limit = 5) {
     return { text: output, items: selected }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 5. ABU VULKANIK & ERUPSI GUNUNG API (PVMBG MAGMA INDONESIA)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export async function getVonaAlerts(limit = 5) {
-    // 1. Coba ambil dari portal resmi Informasi Letusan (Bahasa Indonesia)
     try {
         const letusanUrl = 'https://magma.esdm.go.id/v1/gunung-api/informasi-letusan'
         const { data: html } = await axios.get(letusanUrl, {
@@ -404,7 +370,6 @@ export async function getVonaAlerts(limit = 5) {
         console.warn('[MAGMA] Gagal ambil informasi letusan, fallback ke VONA:', e.message)
     }
 
-    // 2. Fallback ke feed VONA jika informasi-letusan tidak terjangkau (diterjemahkan ke Bahasa Indonesia)
     const vonaUrl = 'https://magma.esdm.go.id/vona'
     const { data: html } = await axios.get(vonaUrl, {
         headers: BMKG_HEADERS,
@@ -432,7 +397,6 @@ export async function getVonaAlerts(limit = 5) {
 
         if (linkMatch && textMatch) {
             let rawDetails = textMatch[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
-            // Terjemahkan detail VONA ke Bahasa Indonesia
             let idDetails = rawDetails
                 .replace(/Eruption with volcanic ash cloud at/gi, 'Erupsi disertai sebaran awan abu vulkanik pada')
                 .replace(/Eruption at/gi, 'Erupsi pada')
@@ -489,9 +453,6 @@ export async function getVonaAlerts(limit = 5) {
     return { text: output, items: selected }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 6. HELPER BUTTON LIST: KATEGORI ABJAD & WILAYAH POPULER
-// ─────────────────────────────────────────────────────────────────────────────
 
 export function getPopularCities() {
     return [
@@ -542,7 +503,6 @@ export function getCitiesByAbjad(groupCode, max = 20) {
         }
     }
 
-    // Prioritaskan Kota dibanding Kabupaten, lalu abjad nama
     matches.sort((a, b) => {
         if (a.isKota && !b.isKota) return -1
         if (!a.isKota && b.isKota) return 1

@@ -9,9 +9,6 @@ import { fileTypeFromBuffer } from 'file-type';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// ============================================================
-// DeepSeekHashV1 — Uint32 Implementation (Pure JS PoW Solver)
-// ============================================================
 const [RC_LO, RC_HI] = [[
   0x00008082, 0x0000808a, 0x80008000, 0x0000808b,
   0x80000001, 0x80008081, 0x00008009, 0x0000008a,
@@ -226,9 +223,6 @@ function dsSolve(challenge, prefix, maxNonce) {
   return DeepSeekHash.solve(challenge, prefix, maxNonce);
 }
 
-// ============================================================
-// Chat Session Wrapper
-// ============================================================
 class ChatSession {
   constructor(client, { id, parentMessageId = null } = {}) {
     this.client = client;
@@ -254,9 +248,6 @@ class ChatSession {
   }
 }
 
-// ============================================================
-// DeepSeek Client dengan Auto-Relogin & Token Cache
-// ============================================================
 class DeepSeek {
   constructor({
     email = null,
@@ -280,7 +271,6 @@ class DeepSeek {
     this.customHeaders = headers;
     this.timeout = timeout;
 
-    // Inisialisasi token
     this.auth = auth || this.loadSavedToken();
     this.initHeaders();
   }
@@ -395,7 +385,6 @@ class DeepSeek {
       timeout: this.timeout
     });
 
-    // Tangani token expired / missing token
     if (pow.data?.code === 40002 || pow.data?.code === 40003) {
       await this.login();
       pow = await axios.post("https://chat.deepseek.com/api/v0/chat/create_pow_challenge", {
@@ -489,7 +478,6 @@ class DeepSeek {
       timeout: this.timeout
     });
 
-    // Tangani token expired di completion
     if (response.data?.code === 40002 || response.data?.code === 40003) {
       await this.login();
       const retrySig = await this.generateSignature("/api/v0/chat/completion");
@@ -629,7 +617,6 @@ class DeepSeek {
     };
   }
 
-  // Helper sekali panggil untuk bot/script
   async chat({ prompt, thinking_enabled = false, search_enabled = false } = {}) {
     const session = await this.create();
     return await session.chat({ prompt, thinking_enabled, search_enabled });
@@ -645,38 +632,29 @@ function formatWA(text) {
     return `___CODE_BLOCK_${codeBlocks.length - 1}___`;
   });
 
-  // 1. Heading markdown (#, ##, ###) -> *Teks*
   text = text.replace(/^#{1,6}\s+(.+)$/gm, '*$1*');
 
-  // 2. Bold: **teks** dan __teks__ -> *teks*
   text = text.replace(/(?:\*\*|__)(.*?)(?:\*\*|__)/gs, (match, p1) => {
     const content = p1.trim();
     if (!content) return '';
     return `*${content}*`;
   });
 
-  // 3. Strikethrough: ~~teks~~ -> ~teks~
   text = text.replace(/~~(.*?)~~/gs, '~$1~');
 
-  // 4. Markdown link: [teks](url) -> *teks* (url)
   text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '*$1* ($2)');
 
-  // 5. Bullet point (* item, - item, + item) -> • item
   text = text.replace(/^[\s]*[-*+]\s+(.+)$/gm, '• $1');
 
-  // 6. Horizontal line (---, ***, ___) -> pembatas
   text = text.replace(/^[-*_]{3,}$/gm, '────────────────────────────');
 
-  // 7. Rapikan multiple newlines
   text = text.replace(/\n{3,}/g, '\n\n');
 
-  // Restore code blocks
   text = text.replace(/___CODE_BLOCK_(\d+)___/g, (_, idx) => codeBlocks[Number(idx)]);
 
   return text.trim();
 }
 
-// Instance singleton bawaan
 const defaultClient = new DeepSeek();
 
 export { DeepSeek, ChatSession, DeepSeekHash, dsSolve, formatWA };

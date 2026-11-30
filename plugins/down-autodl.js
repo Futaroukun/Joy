@@ -26,8 +26,8 @@ const activeChats = new Set()
 const chatCooldowns = new Map()
 const pendingModeSessions = new Map()
 const COOLDOWN_MS = 5000
-const MAX_VIDEO_BUFFER_BYTES = 64 * 1024 * 1024 // 64 MB
-const MAX_ABSOLUTE_VIDEO_BYTES = 100 * 1024 * 1024 // 100 MB
+const MAX_VIDEO_BUFFER_BYTES = 64 * 1024 * 1024
+const MAX_ABSOLUTE_VIDEO_BYTES = 100 * 1024 * 1024
 const delay = ms => new Promise(r => setTimeout(r, ms))
 
 async function getMediaSize(url, timeoutMs = 7000) {
@@ -660,7 +660,6 @@ let handler = async (m, { conn, text, usedPrefix, command, isAdmin, isOwner }) =
         )
     }
 
-    // Direct shortcut: on 1 / on media / on biasa / media
     if (/^(on\s+(1|media|biasa)|1|media|biasa)$/i.test(opt)) {
         chat.autodownload = true
         chat.autodownloadMode = 'media'
@@ -678,7 +677,6 @@ let handler = async (m, { conn, text, usedPrefix, command, isAdmin, isOwner }) =
         )
     }
 
-    // Direct shortcut: on 2 / on stiker / on sticker / 2 / stiker / sticker
     if (/^(on\s+(2|stiker|sticker)|2|stiker|sticker)$/i.test(opt)) {
         chat.autodownload = true
         chat.autodownloadMode = 'sticker'
@@ -697,7 +695,6 @@ let handler = async (m, { conn, text, usedPrefix, command, isAdmin, isOwner }) =
         )
     }
 
-    // "on" or "aktif" or "enable" -> show interactive mode prompt
     if (/^(on|enable|aktif|true)$/i.test(opt)) {
         if (pendingModeSessions.has(m.chat)) {
             clearTimeout(pendingModeSessions.get(m.chat).timer)
@@ -732,7 +729,6 @@ let handler = async (m, { conn, text, usedPrefix, command, isAdmin, isOwner }) =
 handler.before = async function (m, { conn, usedPrefix, isAdmin, isOwner }) {
     if (!m.text || m.isBaileys || m.fromMe) return false
 
-    // Cek sesi interaktif pemilihan mode
     if (pendingModeSessions.has(m.chat)) {
         const session = pendingModeSessions.get(m.chat)
         const isAuthorized = !m.isGroup || m.sender === session.sender || isAdmin || isOwner
@@ -797,7 +793,6 @@ handler.before = async function (m, { conn, usedPrefix, isAdmin, isOwner }) {
 
     const isStickerMode = chat.autodownloadMode === 'sticker'
 
-    // Pada Mode Stiker: hanya URL Pinterest yang diterima, TikTok diabaikan total
     if (isStickerMode && detected.type !== 'pinterest') {
         return false
     }

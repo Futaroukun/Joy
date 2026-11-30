@@ -1,8 +1,3 @@
-/*
- * @Author      : Rafli
- * @Feature     : TikTok Scraper Engine (Savetik & TikWM)
- * @Description : Ekstraksi video HD, audio MP3, dan slideshow foto TikTok
- */
 
 import * as cheerio from 'cheerio'
 import axios from 'axios'
@@ -336,7 +331,6 @@ export const extractTikTokUrl = (text = '') => {
     for (const pattern of patterns) {
         const match = text.match(pattern)
         if (match) {
-            // Trim trailing punctuation like . , ) !
             return match[0].replace(/[.,)!?]+$/, '')
         }
     }

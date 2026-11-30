@@ -1,9 +1,3 @@
-/*
- * @Author      : Rafli
- * @Feature     : Elin AI Engine v2.0
- * @Description : Cognitive AI Assistant with Session Memory, Vision (Buffer/File), Real-time SSE Parsing & Auto-Recovery
- * @Version     : 2.0 (High Performance & Token Caching)
- */
 
 import axios from 'axios';
 import qs from 'qs';
@@ -39,9 +33,6 @@ const CONFIG = {
 let cachedToken = null;
 let tokenExpiresAt = 0;
 
-/**
- * Mengambil token autentikasi (dengan caching di memori)
- */
 async function getToken(forceRefresh = false) {
   const now = Date.now();
   if (!forceRefresh && cachedToken && now < tokenExpiresAt) {
@@ -66,9 +57,6 @@ async function getToken(forceRefresh = false) {
   return cachedToken;
 }
 
-/**
- * Membuat Session ID baru untuk percakapan
- */
 async function createSession(token) {
   const res = await axios.get(CONFIG.BASE_URL + CONFIG.API.SESSION, {
     headers: {
@@ -83,9 +71,6 @@ async function createSession(token) {
   return chatId;
 }
 
-/**
- * Upload gambar (Support Buffer langsung atau File Path)
- */
 async function uploadImage(token, imageInput, mimeType = 'image/jpeg') {
   const form = new FormData();
 
@@ -137,11 +122,6 @@ export const elin = {
   getToken,
   createSession,
 
-  /**
-   * Kirim pesan ke Elin AI dengan dukungan stream & multi-turn session
-   * @param {string} prompt Teks prompt
-   * @param {object} options Opsi: { chatId, image, mimeType, retryCount }
-   */
   chat: async (prompt, options = {}) => {
     let { chatId, image, mimeType = 'image/jpeg', retryCount = 0 } = options;
 
@@ -260,7 +240,6 @@ export const elin = {
       });
 
     } catch (error) {
-      // Auto recovery jika token expired atau session tidak valid
       if (retryCount === 0) {
         if (error.response?.status === 401) {
           cachedToken = null;

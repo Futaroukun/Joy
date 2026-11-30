@@ -4,7 +4,6 @@ export function parseAndDiagnoseError(err, pluginName = '') {
     const rawText = format(err);
     const stack = (err && typeof err === 'object' && err.stack) ? String(err.stack) : rawText;
 
-    // Bersihkan path absolut Termux & query update cache-buster ESM
     const cleanedStack = stack
         .replace(/file:\/\/\/?data\/data\/com\.termux\/files\/home\/Joy\/?/g, '')
         .replace(/\/data\/data\/com\.termux\/files\/home\/Joy\/?/g, '')
@@ -14,11 +13,9 @@ export function parseAndDiagnoseError(err, pluginName = '') {
     const errorLines = cleanedStack.split('\n').map(l => l.trimEnd());
     const rawHeader = errorLines[0] || 'Error';
 
-    // Cari letak spesifik file & baris penyebab error
     let culpritLocation = '-';
     const relevantStackLines = [];
     for (let line of errorLines.slice(1)) {
-        // Abaikan baris pembungkus internal handler/dispatcher
         if ((line.includes('handler.js') || line.includes('dispatcher.js')) && (line.includes('m.reply') || line.includes('sendOwnerReport') || line.includes('console.error'))) continue;
         relevantStackLines.push(line);
         if (culpritLocation === '-') {
@@ -32,10 +29,8 @@ export function parseAndDiagnoseError(err, pluginName = '') {
         culpritLocation = `plugins/${pluginName}`;
     }
 
-    // Ringkas stack trace (maksimal 4 baris pertama yang paling relevan)
     const shortStack = [rawHeader, ...relevantStackLines.slice(0, 3)].join('\n');
 
-    // Analisis cerdas & rekomendasi langkah perbaikan
     let diagnosis = 'Terjadi kesalahan sistem saat mengeksekusi plugin.';
     let solution = 'Periksa alur logika atau tambahkan blok try-catch pada fungsi terkait.';
 
@@ -162,12 +157,10 @@ export function createErrorReporter({
         const text = format(err);
         console.log('[ERROR REPORTED]', text);
 
-        // 1. Kirim pesan ke user jika customUserMsg diberikan
         if (customUserMsg && typeof customUserMsg === 'string') {
             await m.reply(customUserMsg).catch(() => {});
         }
 
-        // 2. Kirim laporan terstruktur detail ke Owner (hanya 1x)
         if (isErrorAlreadyReported) return;
         await sendOwnerReport(err);
     };

@@ -52,7 +52,6 @@ class FakeShutdownEvent(object):
     is_set = isSet
 
 
-# Some global variables we use
 DEBUG = False
 _GLOBAL_DEFAULT_TIMEOUT = object()
 PY25PLUS = sys.version_info[:2] >= (2, 5)
@@ -60,7 +59,6 @@ PY26PLUS = sys.version_info[:2] >= (2, 6)
 PY32PLUS = sys.version_info[:2] >= (3, 2)
 PY310PLUS = sys.version_info[:2] >= (3, 10)
 
-# Begin import game to handle Python 2 and Python 3
 try:
     import json
 except ImportError:
@@ -182,8 +180,6 @@ except ImportError:
         _py3_utf8_stdout = _Py3Utf8Output(sys.stdout)
         _py3_utf8_stderr = _Py3Utf8Output(sys.stderr)
     except OSError:
-        # sys.stdout/sys.stderr is not a compatible stdout/stderr object
-        # just use it and hope things go ok
         _py3_utf8_stdout = sys.stdout
         _py3_utf8_stderr = sys.stderr
 
@@ -222,8 +218,7 @@ else:
         def write(data):
             if not isinstance(data, basestring):
                 data = str(data)
-            # If the file has an encoding, encode unicode with it.
-            encoding = 'utf8'  # Always trust UTF-8 for output
+            encoding = 'utf8'
             if (isinstance(fp, file) and
                     isinstance(data, unicode) and
                     encoding is not None):
@@ -269,7 +264,6 @@ else:
             write(arg)
         write(end)
 
-# Exception "constants" to support Python 2 through Python 3
 try:
     import ssl
     try:
@@ -500,7 +494,6 @@ if HTTPSConnection:
                     except AttributeError:
                         pass
             elif FakeSocket:
-                # Python 2.4/2.5 support
                 try:
                     self.sock = FakeSocket(self.sock, socket.ssl(self.sock))
                 except AttributeError:
@@ -624,8 +617,6 @@ class GzipDecodedResponse(GZIP_BASE):
     to work for py2.4-py3
     """
     def __init__(self, response):
-        # response doesn't support tell() and read(), required by
-        # GzipFile
         if not gzip:
             raise SpeedtestHTTPError('HTTP response body is gzip encoded, '
                                      'but gzip support is not available')
@@ -658,7 +649,7 @@ def distance(origin, destination):
 
     lat1, lon1 = origin
     lat2, lon2 = destination
-    radius = 6371  # km
+    radius = 6371
 
     dlat = math.radians(lat2 - lat1)
     dlon = math.radians(lon2 - lon1)
@@ -709,7 +700,6 @@ def build_request(url, data=None, headers=None, bump='0', secure=False):
     else:
         delim = '?'
 
-    # WHO YOU GONNA CALL? CACHE BUSTERS!
     final_url = '%s%sx=%s.%s' % (schemed_url, delim,
                                  int(timeit.time.time() * 1000),
                                  bump)
@@ -915,9 +905,6 @@ class HTTPUploader(threading.Thread):
                 try:
                     f = self._opener(request)
                 except TypeError:
-                    # PY24 expects a string or buffer
-                    # This also causes issues with Ctrl-C, but we will concede
-                    # for the moment that Ctrl-C on PY24 isn't immediate
                     request = build_request(self.request.get_full_url(),
                                             data=request.data.read(self.size))
                     f = self._opener(request)
@@ -983,9 +970,6 @@ class SpeedtestResults(object):
         ping = int(round(self.ping, 0))
         upload = int(round(self.upload / 1000.0, 0))
 
-        # Build the request to send results back to speedtest.net
-        # We use a list instead of a dict because the API expects parameters
-        # in a certain order
         api_data = [
             'recommendedserverid=%s' % self.server['id'],
             'ping=%s' % ping,
@@ -1166,7 +1150,6 @@ class Speedtest(object):
             server_config = root.find('server-config').attrib
             download = root.find('download').attrib
             upload = root.find('upload').attrib
-            # times = root.find('times').attrib
             client = root.find('client').attrib
 
         except AttributeError:
@@ -1180,7 +1163,6 @@ class Speedtest(object):
             server_config = get_attributes_by_tag_name(root, 'server-config')
             download = get_attributes_by_tag_name(root, 'download')
             upload = get_attributes_by_tag_name(root, 'upload')
-            # times = get_attributes_by_tag_name(root, 'times')
             client = get_attributes_by_tag_name(root, 'client')
 
         ignore_servers = [
@@ -1601,13 +1583,10 @@ class Speedtest(object):
             for _ in range(0, self.config['counts']['upload']):
                 sizes.append(size)
 
-        # request_count = len(sizes)
         request_count = self.config['upload_max']
 
         requests = []
         for i, size in enumerate(sizes):
-            # We set ``0`` for ``start`` and handle setting the actual
-            # ``start`` in ``HTTPUploader`` to get better measurements
             data = HTTPUploaderData(
                 size,
                 0,
@@ -1717,8 +1696,6 @@ def parse_args():
         'https://github.com/sivel/speedtest-cli')
 
     parser = ArgParser(description=description)
-    # Give optparse.OptionParser an `add_argument` method for
-    # compatibility with argparse.ArgumentParser
     try:
         parser.add_argument = parser.add_option
     except AttributeError:
@@ -1842,7 +1819,6 @@ def shell():
 
     args = parse_args()
 
-    # Print the version and exit
     if args.version:
         version()
 
@@ -1874,7 +1850,6 @@ def shell():
     else:
         machine_format = False
 
-    # Don't set a callback if we are running quietly
     if quiet or debug:
         callback = do_nothing
     else:
@@ -1996,7 +1971,6 @@ def main():
         printer('\nCancelling...', error=True)
     except (SpeedtestException, SystemExit):
         e = get_exception()
-        # Ignore a successful exit, or argparse exit
         if getattr(e, 'code', 1) not in (0, 2):
             msg = '%s' % e
             if not msg:

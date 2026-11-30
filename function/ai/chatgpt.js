@@ -1,17 +1,9 @@
-/*
-  - @Author: ZennzXD & Rafli
-  - @Feature: ChatGPT AI Web Scraper Engine (Conduit Backend)
-  - @Description: Engine ChatGPT dengan dukungan Chat, Multi-turn Context, Web Search Grounding, dan Formatter WhatsApp.
-*/
 
 import https from 'https'
 import crypto from 'crypto'
 
 const agent = new https.Agent({ keepAlive: true })
 
-/**
- * Konversi tabel markdown ke format WhatsApp yang rapi dan mudah dibaca di layar HP
- */
 function convertMarkdownTable(text) {
     const lines = text.split('\n')
     const result = []
@@ -55,49 +47,34 @@ function convertMarkdownTable(text) {
     return result.join('\n')
 }
 
-/**
- * Format Markdown lengkap ke standar formatting teks WhatsApp
- */
 export function formatWA(text) {
     if (!text) return ''
 
-    // 1. Bersihkan citation token internal OpenAI (\uE200...\uE201)
     text = text.replace(/\uE200[^\uE201]*\uE201/g, '').replace(/[\uE200-\uE2FF]/g, '')
 
-    // 2. Format tabel markdown ke list baris
     text = convertMarkdownTable(text)
 
-    // 3. Konversi heading markdown (#, ##, ###) -> *Teks*
     text = text.replace(/^#{1,6}\s+(.+)$/gm, '*$1*')
 
-    // 4. Konversi bold: **teks** dan __teks__ -> *teks*
     text = text.replace(/(?:\*\*|__)(.*?)(?:\*\*|__)/gs, (match, p1) => {
         const content = p1.trim()
         if (!content) return ''
         return `*${content}*`
     })
 
-    // 5. Konversi strikethrough: ~~teks~~ -> ~teks~
     text = text.replace(/~~(.*?)~~/gs, '~$1~')
 
-    // 6. Konversi markdown link: [teks](url) -> *teks* (url)
     text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '*$1* ($2)')
 
-    // 7. Konversi bullet point (* item, - item, + item) -> • item
     text = text.replace(/^[\s]*[-*+]\s+(.+)$/gm, '• $1')
 
-    // 8. Konversi horizontal line (---, ***, ___) -> ────────────────────────────
     text = text.replace(/^[-*_]{3,}$/gm, '────────────────────────────')
 
-    // 9. Rapikan multiple whitespace & newline
     text = text.replace(/\n{3,}/g, '\n\n')
 
     return text.trim()
 }
 
-/**
- * Class Client ChatGPT AI Backend Anon
- */
 export class ChatGPTClient {
     constructor(options = {}) {
         this.userAgent = options.userAgent || 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Mobile Safari/537.36'
@@ -514,7 +491,6 @@ export class ChatGPTClient {
                                     }
                                 }
 
-                                // Ekstrak link referensi pencarian web
                                 const searchGroups = msg.metadata?.search_result_groups || []
                                 for (const group of searchGroups) {
                                     for (const entry of group.entries || []) {
@@ -535,7 +511,6 @@ export class ChatGPTClient {
                                 }
                             }
 
-                            // Delta text streaming accumulation
                             if (typeof json.v === 'string' && !json.p && !json.o) {
                                 state.fullText += json.v
                                 if (stream && typeof onChunk === 'function') onChunk(json.v)
@@ -590,7 +565,6 @@ export class ChatGPTClient {
         try {
             return await this._askInternal(prompt, options)
         } catch (err) {
-            // Auto-recovery jika token / session expired
             if (/401|403|429|token|unauthorized|forbidden/i.test(err.message)) {
                 this.initialized = false
                 await this.init()

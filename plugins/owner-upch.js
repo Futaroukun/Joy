@@ -23,7 +23,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     let rawMime = (q.msg || q).mimetype || '';
     let mediaType = q.mediaType || '';
 
-    // Deteksi apakah pesan benar-benar membawa binary media
     let isSticker = /sticker/i.test(rawMime) || /stickerMessage/i.test(mediaType);
     let isImage = !isSticker && (/image/i.test(rawMime) || /imageMessage/i.test(mediaType));
     let isVideo = /video/i.test(rawMime) || /videoMessage/i.test(mediaType);
@@ -57,7 +56,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         }
     }
 
-    // Jika reply pesan teks dan contentText tidak diisi via argumen command, ambil isi teks quoted
     if (!isMedia && !contentText && m.quoted) {
         contentText = m.quoted.text || m.quoted.caption || '';
     }
@@ -87,7 +85,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     try {
         let channelJid = await getNewsletterJid(conn, target);
 
-        // ── 1. Kirim Pesan Teks Murni ──────────────────────────────────────
         if (!isMedia) {
             await conn.sendMessage(channelJid, { text: contentText });
             await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
@@ -99,7 +96,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
             );
         }
 
-        // ── 2. Kirim Media Berkas ──────────────────────────────────────────
         let media = await q.download?.();
         if (!media) throw new Error('Gagal mengunduh media dari pesan.');
 

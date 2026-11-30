@@ -67,7 +67,6 @@ const dataDir = join(__dirname, 'data');
 if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true });
 initDatabase(dataDir);
 
-// ── Auto-cleanup .example.json jika file konfigurasi asli sudah terisi ──────────
 try {
     const dataFiles = readdirSync(dataDir);
     for (const file of dataFiles) {
@@ -96,7 +95,6 @@ try {
     console.warn('[CONFIG-CLEANUP] Gagal membaca dataDir:', err?.message);
 }
 
-// ── Bounded LRU Message Cache untuk getMessage retry/resend ───────────────────
 class MessageLRUCache {
     constructor(maxSize = 1000) {
         this.maxSize = maxSize;
@@ -358,7 +356,6 @@ global.reloadHandler = async function reloadHandler(restartConnection) {
     activeConn.sPromote = "Selamat @user telah menjadi Admin";
     activeConn.sDemote  = "@user telah diberhentikan sebagai Admin";
 
-    // ── 6. Ikat handler ke activeConn ────────────────────────────────────────
     activeConn.handler            = HandlerModule.handler.bind(activeConn);
     activeConn.participantsUpdate = HandlerModule.participantsUpdate.bind(activeConn);
     activeConn.groupsUpdate       = HandlerModule.groupsUpdate.bind(activeConn);
@@ -367,7 +364,6 @@ global.reloadHandler = async function reloadHandler(restartConnection) {
     activeConn.connectionUpdate   = async update => await connectionUpdate(update, activeConn);
     activeConn.credsUpdate        = saveCreds;
 
-    // ── 7. Daftarkan listener ke activeConn ──────────────────────────────────
     activeConn.ev.on("messages.upsert",           activeConn.handler);
     activeConn.ev.on("group-participants.update", activeConn.participantsUpdate);
     activeConn.ev.on("groups.update",             activeConn.groupsUpdate);
@@ -386,7 +382,6 @@ global.reloadHandler = async function reloadHandler(restartConnection) {
     return true;
 };
 
-// ── Plugin system ─────────────────────────────────────────────────────────────
 global.plugins = {};
 const pluginFolder = global.__dirname(join(__dirname, "./plugins/index"));
 const pluginFilter = filename => /\.js$/.test(filename);
@@ -513,7 +508,6 @@ setTimeout(() => { global.conn.isHandlerInit = false; }, 5000);
 
 await StartPairing();
 
-// ── Keep-alive ────────────────────────────────────────────────────────────────
 function startKeepAlive() {
     if (keepAliveInterval) clearInterval(keepAliveInterval);
     keepAliveInterval = setInterval(async () => {

@@ -1,19 +1,11 @@
-/*
- * @Author      : Rafli
- * @Feature     : Hardcore Fantasy Anime Currency System
- * @Description : Sistem nilai tukar koin langka (Perunggu, Perak, Emas, Platina) dengan rate 1.000:1 per tingkat.
- */
 
 export const COPPER_PER_SILVER   = 1000
 export const SILVER_PER_GOLD     = 1000
 export const GOLD_PER_PLATINUM   = 1000
 
-export const COPPER_PER_GOLD     = 1000000        // 1.000 * 1.000 (1 Juta CP)
-export const COPPER_PER_PLATINUM = 1000000000     // 1.000.000 * 1.000 (1 Miliar CP)
+export const COPPER_PER_GOLD     = 1000000
+export const COPPER_PER_PLATINUM = 1000000000
 
-/**
- * Memecah total nilai perunggu ke pecahan koin (Platina, Emas, Perak, Perunggu)
- */
 export function parseCoins(totalCopper = 0) {
     const raw = Math.max(0, typeof totalCopper === 'number' ? Math.floor(totalCopper) : 0)
 
@@ -35,10 +27,6 @@ export function parseCoins(totalCopper = 0) {
     }
 }
 
-/**
- * Format string koin ringkas (hanya menampilkan pecahan yang bernilai > 0)
- * Contoh: "1 Emas, 24 Perak, 350 Perunggu"
- */
 export function formatCoins(totalCopper = 0, { short = false } = {}) {
     const { platinum, gold, silver, copper, totalCopper: raw } = parseCoins(totalCopper)
 
@@ -64,9 +52,6 @@ export function formatCoins(totalCopper = 0, { short = false } = {}) {
     return parts.join(', ')
 }
 
-/**
- * Format visual dompet/kantung koin petualang
- */
 export function formatWalletBox(totalCopper = 0) {
     const { platinum, gold, silver, copper, totalCopper: raw } = parseCoins(totalCopper)
 
@@ -80,9 +65,6 @@ export function formatWalletBox(totalCopper = 0) {
     return out
 }
 
-/**
- * Milestone reward saat naik tier guild tertentu
- */
 export const RANK_MILESTONES = [
     { level: 20,  rank: 'D-Rank',  name: '100 Perunggu',  copper: 100 },
     { level: 30,  rank: 'C-Rank',  name: '1 Perak',       copper: 1 * COPPER_PER_SILVER },

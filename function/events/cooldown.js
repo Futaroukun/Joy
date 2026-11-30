@@ -34,7 +34,6 @@ let cooldownData = { users: {}, global: {} }
 let activeConfig  = { ...DEFAULT_CONFIG }
 let saveTimeout   = null
 
-// ─── Helpers internal ─────────────────────────────────────────────────────────
 const cdKey       = cmd => cmd
 const notifiedKey = cmd => `${cmd}__notified`
 
@@ -47,7 +46,6 @@ function debouncedSave() {
     if (saveTimeout?.unref) saveTimeout.unref()
 }
 
-// ─── Load / Save ──────────────────────────────────────────────────────────────
 export function loadCooldownData() {
     try {
         if (existsSync(COOLDOWN_FILE)) {
@@ -80,7 +78,6 @@ export function saveCooldownData() {
     }
 }
 
-// ─── Config ───────────────────────────────────────────────────────────────────
 export function getCooldownConfig(customConfig = {}) {
     return {
         ...DEFAULT_CONFIG,
@@ -108,7 +105,6 @@ export function getCommandCooldown(command, pluginCategory = 'other', config = n
     return cfg.global
 }
 
-// ─── Check ────────────────────────────────────────────────────────────────────
 export function checkCooldown(jid, primaryCommand, cooldownMs, isOwner = false, isPremium = false) {
     if (!activeConfig.enabled) return { canUse: true, remaining: 0 }
     if (isOwner) return { canUse: true, remaining: 0 }
@@ -119,7 +115,6 @@ export function checkCooldown(jid, primaryCommand, cooldownMs, isOwner = false, 
     const lastUsed = cooldownData.users[jid][cdKey(primaryCommand)] || 0
     const elapsed  = now - lastUsed
 
-    // Premium user mendapatkan cooldown yang dipersingkat (50% durasi standar, tanpa penalti)
     let effectiveCooldown;
     if (isPremium) {
       effectiveCooldown = Math.max(1000, Math.floor(cooldownMs * 0.5));
@@ -136,7 +131,6 @@ export function checkCooldown(jid, primaryCommand, cooldownMs, isOwner = false, 
     }
 }
 
-// ─── Set cooldown (dipanggil setelah plugin sukses) ───────────────────────────
 export function setCooldown(jid, command) {
     if (!cooldownData.users[jid]) cooldownData.users[jid] = {}
     cooldownData.users[jid][cdKey(command)]       = Date.now()
@@ -144,7 +138,6 @@ export function setCooldown(jid, command) {
     debouncedSave()
 }
 
-// ─── Notified flag ────────────────────────────────────────────────────────────
 export function setCooldownNotified(jid, command) {
     if (!cooldownData.users[jid]) cooldownData.users[jid] = {}
     cooldownData.users[jid][notifiedKey(command)] = true
@@ -154,7 +147,6 @@ export function isCooldownNotified(jid, command) {
     return cooldownData.users[jid]?.[notifiedKey(command)] === true
 }
 
-// ─── Reset ────────────────────────────────────────────────────────────────────
 export function resetUserCooldown(jid, command = null) {
     if (!cooldownData.users[jid]) return
     if (command) {
@@ -181,7 +173,6 @@ export function resetAllCooldown() {
     debouncedSave()
 }
 
-// ─── Cleanup ──────────────────────────────────────────────────────────────────
 export function cleanupExpiredCooldown() {
     const now    = Date.now()
     const maxAge = 24 * 60 * 60 * 1000
@@ -214,7 +205,6 @@ export function startCooldownAutoCleanup() {
     }
 }
 
-// ─── Stats ────────────────────────────────────────────────────────────────────
 export function getCooldownStats() {
     let totalUsers   = 0
     let totalEntries = 0
@@ -230,7 +220,6 @@ export function getCooldownStats() {
     }
 }
 
-// ─── Init ─────────────────────────────────────────────────────────────────────
 export function initCooldown(customConfig = {}) {
     loadCooldownData()
 

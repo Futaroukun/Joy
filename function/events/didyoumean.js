@@ -1,19 +1,11 @@
-/*
- * @Author: Rafli
- * @Feature: High-Accuracy Hybrid "Did You Mean" Engine
- * @Description: Sistem pencocokan typo perintah tingkat tinggi menggabungkan
- *               Jaro-Winkler, Levenshtein Distance, Sørensen-Dice, dan Prefix Heuristics.
- */
 
 const dymCooldown = new Map();
-const COOLDOWN_MS = 3000; // Anti-spam 3 detik per user
+const COOLDOWN_MS = 3000;
 
-// Cache daftar perintah dan metadatanya
 let commandCache = [];
 let lastCacheTime = 0;
-const CACHE_TTL = 60 * 1000; // 1 Menit
+const CACHE_TTL = 60 * 1000;
 
-// ── 1. Levenshtein Distance ──────────────────────────────────────────────────
 function levenshtein(a, b) {
     const al = a.length, bl = b.length;
     if (!al) return bl;
@@ -35,7 +27,6 @@ function levenshtein(a, b) {
     return m[bl][al];
 }
 
-// ── 2. Jaro-Winkler Similarity (Prioritaskan Urutan & Awalan Sama) ────────────
 function jaroWinkler(s1, s2) {
     const l1 = s1.length, l2 = s2.length;
     if (l1 === 0 || l2 === 0) return 0;
@@ -80,7 +71,6 @@ function jaroWinkler(s1, s2) {
     return jaro + prefix * 0.1 * (1 - jaro);
 }
 
-// ── 3. Sørensen-Dice Coefficient (Bigram Matching) ───────────────────────────
 function diceCoefficient(s1, s2) {
     if (s1 === s2) return 1.0;
     if (s1.length < 2 || s2.length < 2) return 0;
@@ -107,7 +97,6 @@ function diceCoefficient(s1, s2) {
     return (2.0 * intersection) / (s1.length + s2.length - 2);
 }
 
-// ── 4. Hybrid Scoring Ensemble ───────────────────────────────────────────────
 export function computeScore(query, target) {
     const q = (query || '').toLowerCase().trim();
     const t = (target || '').toLowerCase().trim();
@@ -119,10 +108,8 @@ export function computeScore(query, target) {
     const lev = (maxLen - levenshtein(q, t)) / maxLen;
     const dice = diceCoefficient(q, t);
 
-    // Pembobotan optimal
     let score = (jw * 0.45) + (lev * 0.35) + (dice * 0.20);
 
-    // Heuristik tambahan
     if (t.startsWith(q) || q.startsWith(t)) {
         score = Math.min(1.0, score + 0.08);
     }
@@ -133,7 +120,6 @@ export function computeScore(query, target) {
     return score;
 }
 
-// ── 5. Pengumpulan dan Caching Seluruh Perintah Bot ──────────────────────────
 export function getCommandIndex(forceRefresh = false) {
     const now = Date.now();
     if (!forceRefresh && commandCache.length > 0 && (now - lastCacheTime < CACHE_TTL)) {
@@ -148,7 +134,6 @@ export function getCommandIndex(forceRefresh = false) {
 
         const tag = (Array.isArray(plugin.tags) ? plugin.tags[0] : plugin.tags) || 'General';
 
-        // 1. Ekstrak dari plugin.command
         const extractFromRegex = (reg) => {
             const raw = reg.source
                 .replace(/^\^|\$$/g, '')
@@ -179,7 +164,6 @@ export function getCommandIndex(forceRefresh = false) {
             extractFromRegex(plugin.command);
         }
 
-        // 2. Ekstrak dari plugin.help
         if (plugin.help) {
             const helpList = Array.isArray(plugin.help) ? plugin.help : [plugin.help];
             for (const h of helpList) {
@@ -198,7 +182,6 @@ export function getCommandIndex(forceRefresh = false) {
     return commandCache;
 }
 
-// ── 6. Pencarian Kandidat Terbaik ────────────────────────────────────────────
 export function findSimilarCommands(typedCmd, threshold = 0.65, maxResults = 3) {
     if (!typedCmd || typedCmd.length < 2) return [];
 
@@ -220,7 +203,6 @@ export function findSimilarCommands(typedCmd, threshold = 0.65, maxResults = 3) 
 
     matches.sort((a, b) => b.score - a.score);
 
-    // Ambil hasil unik maksimal maxResults
     const unique = [];
     const seen = new Set();
     for (const m of matches) {
@@ -234,14 +216,12 @@ export function findSimilarCommands(typedCmd, threshold = 0.65, maxResults = 3) 
     return unique;
 }
 
-// ── 7. Handler Respons Pesan Estetik ─────────────────────────────────────────
 export async function handleDidYouMean(conn, m, typedCmd, usedPrefix = '.') {
     if (!conn || !m || !typedCmd) return false;
 
     const sender = m.sender || m.key.remoteJid;
     const now = Date.now();
 
-    // Anti-spam cooldown per user
     if (dymCooldown.has(sender) && now - dymCooldown.get(sender) < COOLDOWN_MS) {
         return false;
     }
@@ -253,7 +233,6 @@ export async function handleDidYouMean(conn, m, typedCmd, usedPrefix = '.') {
 
     const best = matches[0];
 
-    // Desain kartu WhatsApp elegan & rapi
     let txt = `╭── ✦ *DID YOU MEAN* ✦\n`;
     txt += `│ Perintah \`${usedPrefix}${typedCmd}\` tidak ditemukan.\n`;
     txt += `│\n`;

@@ -1,15 +1,6 @@
-/*
- * @Author      : Joy Bot
- * @Feature     : Database Entity Schema & Sanitizer
- * @Description : Memvalidasi serta menetapkan nilai default skema entitas database
- *                (User, Chat, Setting) agar konsisten, terisolasi, dan terhindar dari runtime error.
- */
 
 const isNumber = x => typeof x === 'number' && !isNaN(x);
 
-/**
- * Validasi dan inisialisasi default skema user
- */
 export function initUserSchema(user, resolvedName = '') {
     if (!user || typeof user !== 'object') {
         return {
@@ -70,9 +61,6 @@ export function initUserSchema(user, resolvedName = '') {
     return user;
 }
 
-/**
- * Sinkronisasi umur user berdasarkan tanggal lahir (Asia/Jakarta timezone)
- */
 export function syncUserAge(user) {
     if (!user || !user.register || typeof user.birthdate !== 'string') return;
     const parts = user.birthdate.split('-');
@@ -97,9 +85,6 @@ export function syncUserAge(user) {
     }
 }
 
-/**
- * Validasi dan inisialisasi default skema chat grup
- */
 export function initChatSchema(chat) {
     if (!chat || typeof chat !== 'object') {
         return {
@@ -162,9 +147,6 @@ export function initChatSchema(chat) {
     return chat;
 }
 
-/**
- * Validasi dan inisialisasi default skema konfigurasi bot
- */
 export function initSettingSchema(setting) {
     if (!setting || typeof setting !== 'object') {
         return {

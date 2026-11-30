@@ -114,7 +114,6 @@ function parseTranslationInput(rawText) {
     const args = text.split(/\s+/);
     const firstArg = args[0] || '';
 
-    // 1. Check pair format: id>en, en:ja, id-fr, etc.
     const pairMatch = firstArg.match(/^([a-zA-Z\-]+)(?:>|:|->|=>|-)([a-zA-Z\-]+)$/);
     if (pairMatch) {
         const src = resolveLang(pairMatch[1]);
@@ -129,7 +128,6 @@ function parseTranslationInput(rawText) {
         }
     }
 
-    // 2. Check single lang target in firstArg
     const resolvedTgt = resolveLang(firstArg);
     if (resolvedTgt) {
         return {
@@ -140,7 +138,6 @@ function parseTranslationInput(rawText) {
         };
     }
 
-    // 3. Default to id target with all text as content
     return {
         targetLang: 'id',
         sourceLang: 'auto',
@@ -152,7 +149,6 @@ function parseTranslationInput(rawText) {
 async function translate(text, targetLang = 'id', sourceLang = 'auto') {
     if (!text || !text.trim()) return { text: '', src: '', romaji: '' };
 
-    // 1. Primary: Google Translate (dict-chrome-ex client)
     try {
         let sl = sourceLang;
         let url = `https://translate.googleapis.com/translate_a/single?client=dict-chrome-ex&sl=${sl}&tl=${targetLang}&dt=t&dt=rm&q=${encodeURIComponent(text)}`;
@@ -163,7 +159,6 @@ async function translate(text, targetLang = 'id', sourceLang = 'auto') {
         let data = await res.json();
         let detected = (data?.[2] || sl).toLowerCase();
 
-        // Fix 1: Auto-detection returned the same language as target (e.g. 'halo' detected as 'en')
         if (sourceLang === 'auto' && detected === targetLang.toLowerCase()) {
             const fallbackSrc = targetLang.toLowerCase() === 'id' ? 'en' : 'id';
             url = `https://translate.googleapis.com/translate_a/single?client=dict-chrome-ex&sl=${fallbackSrc}&tl=${targetLang}&dt=t&dt=rm&q=${encodeURIComponent(text)}`;
@@ -178,7 +173,6 @@ async function translate(text, targetLang = 'id', sourceLang = 'auto') {
             }
         }
 
-        // Fix 2: Auto-detected Malay ('ms') normalized to Indonesian ('id') in bot context
         if (sourceLang === 'auto' && detected === 'ms') {
             detected = 'id';
         }
@@ -200,7 +194,6 @@ async function translate(text, targetLang = 'id', sourceLang = 'auto') {
         console.error('[Google Translate Error]', err.message);
     }
 
-    // 2. Secondary Fallback: MyMemory API
     try {
         const pair = `${sourceLang === 'auto' ? 'autodetect' : sourceLang}|${targetLang}`;
         const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent(pair)}`;
@@ -274,7 +267,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     const parsed = parseTranslationInput(rawText);
     let { targetLang, sourceLang, content: contentToTranslate, wantAudio } = parsed;
 
-    // Tampilkan bantuan jika tidak ada input sama sekali
     if (!rawText && !isImage && !m.quoted) {
         return m.reply(
             `╭── ✦ *GOOGLE TRANSLATE* ✦\n` +
@@ -297,14 +289,12 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     await conn.sendMessage(m.chat, { react: { text: '🔍', key: m.key } });
 
     try {
-        // Ambil teks dari gambar via OCR
         if (isImage && !contentToTranslate) {
             const media = await q.download();
             await m.reply('_Sedang membaca teks dari gambar..._');
             contentToTranslate = await ocrImage(media);
         }
 
-        // Ambil teks dari pesan yang di-reply
         if (m.quoted && !isImage && !contentToTranslate) {
             contentToTranslate = m.quoted.text || m.quoted.caption || '';
         }
@@ -348,7 +338,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
             await conn.sendMessage(m.chat, { text: caption }, { quoted: m });
         }
 
-        // Kirim audio VN jika flag diminta
         if (wantAudio) {
             const audioBuffer = await getTTSAudio(result.text, targetCode);
             if (audioBuffer) {

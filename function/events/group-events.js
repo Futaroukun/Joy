@@ -1,9 +1,3 @@
-/*
- * @Author      : Joy Bot
- * @Feature     : WhatsApp Group Events Handler
- * @Description : Menangani event peserta grup (welcome/leave/promote/demote),
- *                perubahan metadata grup (subject/desc/icon/settings), serta resolve identitas LID/PN.
- */
 
 import { jidNormalizedUser, areJidsSameUser } from '@whiskeysockets/baileys';
 import { activatePendingSewa, resetSewaChat } from '../core/cek-sewa.js';

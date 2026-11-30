@@ -7,15 +7,12 @@ export async function handleAutoReadChat(conn, m) {
     if (m.key.fromMe) return;
     if (isJidStatusBroadcast(m.chat) || m.chat?.endsWith('@broadcast') || m.chat?.endsWith('@newsletter')) return;
     
-    // Cek pengaturan autoread global (default aktif kecuali di-set false)
     if (global.autoRead === false) return;
     
-    // Tandai pesan sebagai terbaca via API utama Baileys
     if (typeof conn.readMessages === 'function') {
       await conn.readMessages([m.key]);
     }
   } catch (error) {
-    // Silent fail agar tidak mengganggu alur pesan utama
   }
 }
 

@@ -50,13 +50,9 @@ const tmpFile = (ext = "") => path.join(process.cwd(), 'tmp', `${Date.now()}_${c
 const _isStatusJid = (id) => !id || id === "status@broadcast";
 const _isGroupJid = (id = "") => id && id.endsWith("@g.us");
 
-/**
- * Fungsi membuat socket ke baileys dengan fitur lengkap
- */
 export function makeWASocket(connectionOptions, options = {}) {
    let conn = _makeWASocket(connectionOptions);
 
-   // Auto-tag view_once meta node di level stanza untuk pesan view-once (PR #2837)
    const origRelayMsg = conn.relayMessage.bind(conn);
    conn.relayMessage = async function(jid, message, options = {}) {
       const isVO = Boolean((message?.viewOnceMessage || message?.viewOnceMessageV2 || message?.viewOnceMessageV2Extension)?.message);
@@ -69,7 +65,6 @@ export function makeWASocket(connectionOptions, options = {}) {
       return origRelayMsg(jid, message, options);
    };
    
-   // Override sendMessage untuk auto-mention
    const OrigMsg = conn.sendMessage.bind(conn);
    const origGroupMetadata = conn.groupMetadata ? conn.groupMetadata.bind(conn) : null;
    
@@ -148,12 +143,9 @@ export function makeWASocket(connectionOptions, options = {}) {
               const thumbnailUrl = ad.thumbnailUrl || global.thum || '';
               const renderLargerThumbnail = ad.renderLargerThumbnail ?? true;
               
-              // Helper download thumbnail dengan User-Agent browser
                 async function fetchThumbBuffer(urlOrBuffer) {
                   if (!urlOrBuffer) return null;
-                  // Kalau sudah berupa Buffer langsung pakai
                   if (Buffer.isBuffer(urlOrBuffer)) return urlOrBuffer;
-                  // Kalau URL → fetch dengan header browser
                   if (/^https?:\/\//i.test(urlOrBuffer)) {
                     try {
                       const res = await fetch(urlOrBuffer, {
@@ -169,28 +161,24 @@ export function makeWASocket(connectionOptions, options = {}) {
                       return Buffer.from(await res.arrayBuffer());
                     } catch { return null; }
                   }
-                  // File lokal
                   if (fs.existsSync(urlOrBuffer)) return fs.readFileSync(urlOrBuffer);
                   return null;
                 }
 
-                // Validasi magic bytes — pastikan buffer benar-benar gambar
                 function isValidImageBuffer(buf) {
                   if (!Buffer.isBuffer(buf) || buf.length < 4) return false;
-                  if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return true; // JPEG
-                  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return true; // PNG
-                  if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46) return true; // WEBP
-                  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return true; // GIF
+                  if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return true;
+                  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return true;
+                  if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46) return true;
+                  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return true;
                   return false;
                 }
 
               try {
                 let thumb = ad.thumbnail || thumbnailUrl;
 
-                // Prioritas: buffer langsung → URL → file lokal fallback
                 let thumbBuffer = await fetchThumbBuffer(thumb);
 
-                // Fallback ke thumbnail.jpg lokal jika download gagal atau bukan gambar
                 if (!thumbBuffer || !isValidImageBuffer(thumbBuffer)) {
                   const localThumb = path.join(process.cwd(), 'src', 'thumbnail.jpg');
                   if (fs.existsSync(localThumb)) {
@@ -309,18 +297,15 @@ export function makeWASocket(connectionOptions, options = {}) {
                if (!sender) return "";
                if (!sender.endsWith('@lid')) return sender;
 
-               // 1. Cek identitas Bot
                const botLid = (conn.user?.lid || '').decodeJid?.() || conn.user?.lid;
                const botId = (conn.user?.id || '').decodeJid?.() || conn.user?.id;
                if (botLid && sender === botLid && botId) return botId;
 
-               // 2. Cek in-memory cache conn.storeLid
                if (conn.storeLid?.[sender]) {
                   const mapped = conn.storeLid[sender];
                   if (typeof mapped === 'string' && mapped.endsWith('@s.whatsapp.net')) return mapped;
                }
 
-               // 3. Cek database SQLite storeLid
                if (global.sqlite) {
                   try {
                      const row = global.sqlite.prepare('SELECT pn FROM storeLid WHERE lid = ? LIMIT 1').get(sender);
@@ -331,7 +316,6 @@ export function makeWASocket(connectionOptions, options = {}) {
                   } catch {}
                }
 
-               // 4. Fallback scanning metadata grup di memori
                for (const chat of Object.values(conn.chats || {})) {
                   if (!chat?.metadata?.participants) continue;
                   const user = chat.metadata.participants.find(p => p.lid === sender || p.id === sender);
@@ -434,19 +418,16 @@ export function makeWASocket(connectionOptions, options = {}) {
                if (!decoded) return "";
                if (decoded.endsWith("@lid")) return decoded;
 
-               // 1. Cek identitas Bot
                const botLid = (conn.user?.lid || '').decodeJid?.() || conn.user?.lid;
                const botId = (conn.user?.id || '').decodeJid?.() || conn.user?.id;
                if (botId && (decoded === botId || decoded.split('@')[0] === botId.split('@')[0]) && botLid) return botLid;
 
-               // 2. Cek in-memory cache conn.storeLid
                if (conn.storeLid) {
                   if (conn.storeLid[decoded]?.endsWith?.('@lid')) return conn.storeLid[decoded];
                   const rawPn = decoded.split('@')[0];
                   if (conn.storeLid[rawPn]?.endsWith?.('@lid')) return conn.storeLid[rawPn];
                }
 
-               // 3. Cek database SQLite storeLid
                if (global.sqlite) {
                   try {
                      const rawPn = decoded.split('@')[0];
@@ -458,7 +439,6 @@ export function makeWASocket(connectionOptions, options = {}) {
                   } catch {}
                }
 
-               // 4. Fallback scanning metadata grup di memori
                for (const chat of Object.values(conn.chats || {})) {
                   if (!chat?.metadata?.participants) continue;
                   const user = chat.metadata.participants.find(p => p.id === decoded || p.phoneNumber === decoded);
@@ -481,7 +461,6 @@ export function makeWASocket(connectionOptions, options = {}) {
                sender = conn.decodeJid(sender);
                if (!sender) return "";
 
-               // 1. Fast-path synchronous check (RAM & SQLite)
                if (sender.endsWith("@s.whatsapp.net")) {
                   const fastLid = conn.getLid(sender);
                   if (fastLid && fastLid.endsWith("@lid")) return fastLid;
@@ -490,7 +469,6 @@ export function makeWASocket(connectionOptions, options = {}) {
                   if (fastJid && fastJid.endsWith("@s.whatsapp.net")) return fastJid;
                }
 
-               // 2. Query Baileys Signal Repository dengan write-back auto-cache
                if (sender.endsWith("@s.whatsapp.net")) {
                   const lid = await conn.signalRepository?.lidMapping?.getLIDForPN?.(sender);
                   const resLid = (lid && typeof lid.decodeJid === 'function') ? lid.decodeJid() : lid;
@@ -1201,7 +1179,6 @@ END:VCARD
                }, { quoted: m });
             } catch (e) {
                console.error('[ADREPLY ERROR]:', e.message);
-               // Fallback: kirim pesan teks biasa tanpa adReply jika gagal
                return await conn.sendMessage(jid, { text: text }, { quoted: m });
             }
          }
@@ -1729,9 +1706,6 @@ END:VCARD
    return sock;
 }
 
-/**
- * Helper function untuk parse message content
- */
 function parseMessage(content) {
    let wrapperContextInfo = null;
    if (content) {
@@ -1807,9 +1781,6 @@ function isBaileysId(id) {
    );
 }
 
-/**
- * Serialize Message dengan dukungan interactive message
- */
 export async function smsg(conn, m, hasParent) {
    if (!m) return m;
 
@@ -1825,14 +1796,12 @@ export async function smsg(conn, m, hasParent) {
    }
    const name = (typeof m.pushName === 'string' && m.pushName.trim()) || '';
 
-   // Define conn property
    Object.defineProperty(m, 'conn', {
       enumerable: false,
       writable: true,
       value: conn
    });
 
-   // Handle protocol message
    let protocolMessageKey;
    if (m.message) {
       if (m.mtype === 'protocolMessage' && m.msg?.key) {

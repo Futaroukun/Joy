@@ -1,8 +1,3 @@
-/*
-- @Author     : Rafli
-- @Feature    : BMKG Earthquake System & Auto-Alert Monitor
-- @Description: Layanan lengkap data gempa BMKG (Terkini, M 5.0+, Dirasakan) beserta sistem pemantau siaga gempa otomatis per-grup.
-*/
 
 import axios from 'axios'
 import fs from 'fs'
@@ -25,9 +20,6 @@ const STATE_FILE = path.join(process.cwd(), 'data', 'autogempa_state.json')
 let autoGempaInterval = null
 let isPolling = false
 
-/**
- * Membaca state autogempa tersimpan
- */
 export function loadAutoGempaState() {
     try {
         if (fs.existsSync(STATE_FILE)) {
@@ -43,9 +35,6 @@ export function loadAutoGempaState() {
     }
 }
 
-/**
- * Menyimpan state autogempa ke file
- */
 export function saveAutoGempaState(state) {
     try {
         const dir = path.dirname(STATE_FILE)
@@ -56,9 +45,6 @@ export function saveAutoGempaState(state) {
     }
 }
 
-/**
- * Download buffer gambar Shakemap dengan fallback aman
- */
 export async function fetchShakemapBuffer(shakemapFile) {
     if (!shakemapFile) return null
     try {
@@ -80,9 +66,6 @@ export async function fetchShakemapBuffer(shakemapFile) {
     return null
 }
 
-/**
- * Mengambil data gempa terbaru / autogempa (M 5.0+ / Shakemap)
- */
 export async function getAutoGempa() {
     const { data } = await axios.get(BMKG_AUTOGEMPA_URL, {
         headers: BMKG_HEADERS,
@@ -94,9 +77,6 @@ export async function getAutoGempa() {
     return gempa
 }
 
-/**
- * Mengambil daftar gempa M 5.0+ terkini (15 list)
- */
 export async function getGempaTerkini() {
     const { data } = await axios.get(BMKG_GEMPATERKINI_URL, {
         headers: BMKG_HEADERS,
@@ -110,9 +90,6 @@ export async function getGempaTerkini() {
     return list
 }
 
-/**
- * Mengambil daftar gempa yang dirasakan terkini (15 list)
- */
 export async function getGempaDirasakan() {
     const { data } = await axios.get(BMKG_GEMPADIRASAKAN_URL, {
         headers: BMKG_HEADERS,
@@ -126,9 +103,6 @@ export async function getGempaDirasakan() {
     return list
 }
 
-/**
- * Format kartu info gempa tunggal (tanpa border frame & tanpa emoji)
- */
 export function formatGempaCard(gempa, isAuto = false) {
     const {
         Tanggal = '-',
@@ -181,9 +155,6 @@ export function formatGempaCard(gempa, isAuto = false) {
     }
 }
 
-/**
- * Format daftar gempa berkala (M 5.0+ / Dirasakan) tanpa border frame
- */
 export function formatGempaList(list, type = 'm5', limit = 5) {
     const items = list.slice(0, limit)
     const isDirasakan = type === 'dirasakan'
@@ -224,9 +195,6 @@ export function formatGempaList(list, type = 'm5', limit = 5) {
     return output
 }
 
-/**
- * Poller pemantau gempa otomatis (Auto-Gempa Monitor)
- */
 async function checkNewEarthquake(connGetter) {
     if (isPolling) return
     isPolling = true
@@ -238,13 +206,11 @@ async function checkNewEarthquake(connGetter) {
             return
         }
 
-        // Cari semua grup dengan autogempa aktif terlebih dahulu
         const chats = global.db?.data?.chats || {}
         const targetChats = Object.keys(chats).filter(chatId => {
             return chats[chatId] && chats[chatId].autogempa === true
         })
 
-        // Jika tidak ada grup yang mengaktifkan autogempa, lewati proses
         if (targetChats.length === 0) {
             isPolling = false
             return
@@ -255,7 +221,6 @@ async function checkNewEarthquake(connGetter) {
 
         const currentId = `${gempa.DateTime || (gempa.Tanggal + '_' + gempa.Jam)}_${gempa.Coordinates || gempa.Wilayah}`
 
-        // Jika ini inisialisasi pertama kali saat bot baru berjalan
         if (!state.lastGempaId) {
             state.lastGempaId = currentId
             state.lastCheckTime = Date.now()
@@ -264,7 +229,6 @@ async function checkNewEarthquake(connGetter) {
             return
         }
 
-        // Jika terdeteksi gempa baru
         if (state.lastGempaId !== currentId) {
             console.log(`[AUTOGEMPA] Gempa baru terdeteksi: ${gempa.Magnitude} SR di ${gempa.Wilayah}`)
 
@@ -288,7 +252,6 @@ async function checkNewEarthquake(connGetter) {
                             text: card.text
                         })
                     }
-                    // Stagger delay 500ms antar chat untuk mencegah rate limit Baileys
                     await new Promise(r => setTimeout(r, 500))
                 } catch (sendErr) {
                     console.error(`[AUTOGEMPA] Gagal kirim ke grup ${jid}:`, sendErr.message)
@@ -298,37 +261,27 @@ async function checkNewEarthquake(connGetter) {
             console.log(`[AUTOGEMPA] Berhasil membroadcast peringatan ke ${targetChats.length} grup.`)
         }
     } catch (e) {
-        // Silent catch agar background job tidak mengganggu runtime bot
         if (e.response?.status !== 403 && e.code !== 'ECONNABORTED') {
-            // Log hanya jika bukan error transient umum
         }
     } finally {
         isPolling = false
     }
 }
 
-/**
- * Inisialisasi scheduler pemantau gempa
- */
 export function initAutoGempaScheduler(connGetter, intervalMs = 60000) {
     if (autoGempaInterval) {
         clearInterval(autoGempaInterval)
     }
 
-    // Jalankan pengecekan perdana 10 detik setelah bot running
     setTimeout(() => {
         checkNewEarthquake(connGetter)
     }, 10000)
 
-    // Rutin setiap intervalMs (default 60 detik)
     autoGempaInterval = setInterval(() => {
         checkNewEarthquake(connGetter)
     }, intervalMs)
 }
 
-/**
- * Menghentikan scheduler
- */
 export function stopAutoGempaScheduler() {
     if (autoGempaInterval) {
         clearInterval(autoGempaInterval)

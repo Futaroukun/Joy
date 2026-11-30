@@ -1,17 +1,6 @@
 import fs from 'fs';
 import path from 'path';
 
-/**
- * Memeriksa apakah file/konfigurasi yang dibutuhkan tersedia.
- * Jika ada yang hilang, otomatis mengirim notifikasi ke user dan mengembalikan false.
- * 
- * @param {object} m - Objek pesan (smsg)
- * @param {string|string[]} files - File atau daftar path file relatif dari root bot
- * @param {object} [options] - Opsi konfigurasi
- * @param {string} [options.customMsg] - Pesan peringatan kustom
- * @param {boolean} [options.checkNotEmpty=false] - Validasi agar file tidak boleh 0 byte
- * @returns {boolean} true jika semua file ada, false jika ada yang hilang
- */
 export function checkFiles(m, files, options = {}) {
     const fileList = Array.isArray(files) ? files : [files];
     const missing = [];
@@ -51,12 +40,6 @@ export function checkFiles(m, files, options = {}) {
     return true;
 }
 
-/**
- * Validasi apakah file/modul ada tanpa mengirim pesan.
- * 
- * @param {string|string[]} files - Path file
- * @returns {boolean}
- */
 export function hasFiles(files) {
     const fileList = Array.isArray(files) ? files : [files];
     return fileList.every(relPath => {

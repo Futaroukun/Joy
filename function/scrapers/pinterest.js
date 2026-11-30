@@ -1,9 +1,3 @@
-/*
- * @Author      : Rafli
- * @Feature     : Pinterest Core Engine (Modern PWS State Hydration, HD Video/Image Pipeline, Carousel & Anti-Duplicate)
- * @Description : Engine Pinterest dengan parser Redux/PWS state terbaru, multi-kualitas video MP4 (720p/1080p), smart pagination, dan anti-duplicate
- * @Version     : 5.0 (Latest Pinterest Architecture)
- */
 
 import axios from 'axios'
 import https from 'https'
@@ -18,7 +12,6 @@ const httpsAgent = new https.Agent({
 let cachedAuth = null
 let cacheExpiry = 0
 
-// ── Anti-Duplicate Seen Cache (Auto-Pruning LRU) ──────────────────────────────
 const seenPinIds = new Set()
 const MAX_SEEN = 600
 
@@ -31,7 +24,6 @@ function recordSeen(id) {
     }
 }
 
-// ── URL Helpers ───────────────────────────────────────────────────────────────
 export function extractPinterestUrl(text = '') {
     if (!text) return null
     const match = text.match(/https?:\/\/(?:[a-zA-Z0-9-]+\.)?pinterest\.[a-z.]+\/pin\/[^\s/$.?#].[^\s]*|https?:\/\/pin\.it\/[a-zA-Z0-9_\-]+/i)
@@ -43,7 +35,6 @@ export function isPinterestUrl(text = '') {
     return /(?:pinterest\.[a-z.]+\/pin\/|pin\.it\/)/i.test(text)
 }
 
-// ── 1. Auto CSRF & Session Scraper ────────────────────────────────────────────
 export async function getPinterestAuth() {
     const now = Date.now()
     if (cachedAuth && now < cacheExpiry) {
@@ -83,7 +74,6 @@ export async function getPinterestAuth() {
     }
 }
 
-// ── 2. Multi-Page Search with Dynamic Diversity & Fallback ────────────────────
 export async function searchPinterest(query, limit = 5) {
     if (!query || !query.trim()) throw new Error('Kata kunci pencarian Pinterest tidak boleh kosong.')
 
@@ -107,7 +97,6 @@ export async function searchPinterest(query, limit = 5) {
         'Referer': 'https://www.pinterest.com/'
     }
 
-    // Ambil halaman (hanya ambil halaman ke-2 jika hasil halaman pertama belum mencukupi)
     for (let page = 0; page < 2; page++) {
         try {
             const postData = {
@@ -134,7 +123,6 @@ export async function searchPinterest(query, limit = 5) {
             for (const pin of results) {
                 if (!pin || typeof pin !== 'object') continue
 
-                // Resolusi bertingkat: orig -> 736x -> 564x -> 474x -> 236x
                 const origImg = pin.images?.['orig']?.url
                 const hdImg = pin.images?.['736x']?.url
                 const medImg = pin.images?.['564x']?.url || pin.images?.['474x']?.url || pin.images?.['236x']?.url
@@ -161,7 +149,6 @@ export async function searchPinterest(query, limit = 5) {
                 })
             }
 
-            // Jika sudah cukup banyak dan tidak butuh pagination tambahan, stop
             if (collectedPins.length >= targetLimit * 3 || !newBookmark || newBookmark === '-end-' || newBookmark === bookmark || results.length === 0) {
                 break
             }
@@ -173,13 +160,11 @@ export async function searchPinterest(query, limit = 5) {
 
     if (!collectedPins.length) throw new Error(`Tidak ada hasil ditemukan untuk "${cleanQuery}".`)
 
-    // Filter duplikat dari history
     let freshPins = collectedPins.filter(p => !seenPinIds.has(p.id))
     if (freshPins.length < targetLimit) {
         freshPins = collectedPins
     }
 
-    // Fisher-Yates shuffle
     for (let i = freshPins.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [freshPins[i], freshPins[j]] = [freshPins[j], freshPins[i]]
@@ -191,7 +176,6 @@ export async function searchPinterest(query, limit = 5) {
     return selected
 }
 
-// ── 3. Ultra-Fast Media Downloader with Multi-Fallback ────────────────────────
 export async function downloadMedia(target) {
     const candidateUrls = []
 
@@ -238,7 +222,6 @@ export async function downloadMedia(target) {
     throw new Error('Gagal mengunduh file media Pinterest (Network/404).')
 }
 
-// ── 4. Pinterest Downloader (PWS State Hydration & Media Extractor) ───────────
 export async function downloadPinterest(rawInput) {
     const extracted = extractPinterestUrl(rawInput)
     const targetUrl = extracted || rawInput.trim()
@@ -276,7 +259,6 @@ export async function downloadPinterest(rawInput) {
     let likesCount = 0
     const carouselItems = []
 
-    // ── A. Ekstraksi dari Redux / PWS State Hydration (Metode Modern Pinterest) ───
     const pwsScript = $('#__PWS_DATA__').html() || $('script[id="__PWS_DATA__"]').html() || $('script[type="application/json"]').filter((_, el) => $(el).text().includes('initialReduxState')).html()
 
     if (pwsScript) {
@@ -299,7 +281,6 @@ export async function downloadPinterest(rawInput) {
                     likesCount = pin.repin_count || pin.aggregated_pin_data?.aggregated_stats?.saves || 0
                 }
 
-                // Ambil video kualitas terbaik (V_720P, V_EXP7, V_EXP6, V_EXP5, V_EXP4, MP4)
                 if (pin.videos?.video_list) {
                     const vl = pin.videos.video_list
                     const priority = ['V_720P', 'V_EXP7', 'V_EXP6', 'V_EXP5', 'V_EXP4', 'V_EXP3', 'V_480P']
@@ -319,14 +300,12 @@ export async function downloadPinterest(rawInput) {
                     }
                 }
 
-                // Ambil gambar kualitas terbaik
                 if (pin.images?.orig?.url) {
                     originalImage = pin.images.orig.url
                 } else if (pin.images?.['736x']?.url) {
                     originalImage = pin.images['736x'].url.replace(/\/736x\//, '/originals/')
                 }
 
-                // Cek Carousel / Story Pin (Idea Pin)
                 const storyPages = pin.story_pin_data?.pages || pin.story_pin_data_v2?.pages || []
                 for (const page of storyPages) {
                     const block = page.blocks?.[0]
@@ -345,7 +324,6 @@ export async function downloadPinterest(rawInput) {
         } catch (_) {}
     }
 
-    // ── B. Ekstraksi dari JSON-LD (Schema.org) ─────────────────────────────────
     $('script[type="application/ld+json"]').each((_, el) => {
         try {
             const data = JSON.parse($(el).html() || '{}')
@@ -363,7 +341,6 @@ export async function downloadPinterest(rawInput) {
         } catch (_) {}
     })
 
-    // ── C. Fallback Regex Video MP4 ────────────────────────────────────────────
     if (!videoUrl) {
         const v720Match = html.match(/"url"\s*:\s*"(https:[^"]+?\/videos\/[^"]+?\.mp4)"/)
         if (v720Match) {

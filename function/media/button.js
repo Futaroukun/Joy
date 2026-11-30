@@ -1,7 +1,3 @@
-/*
- @ Doksli: npm:baileys_helper
- @ Modifikasi By: Shannz
-*/
 
 import {
     generateWAMessageFromContent,
@@ -10,7 +6,7 @@ import {
     generateMessageIDV2,
     generateMessageID,
     prepareWAMessageMedia
-} from '@whiskeysockets/baileys'; // DIUBAH: dari '@whiskeysockets/baileys' menjadi 'baileys'
+} from '@whiskeysockets/baileys';
 
 function buildInteractiveButtons(buttons = []) {
   return buttons.map((b, i) => {
@@ -162,7 +158,7 @@ const EXAMPLE_PAYLOADS = {
     footer: 'Footer'
   },
   sendButtonsWithImage: {
-    image: { url: 'https://example.com/image.jpg' }, // or Buffer
+    image: { url: 'https://example.com/image.jpg' },
     caption: 'This is an image with buttons',
     buttons: [
       { id: 'opt1', text: 'Option 1' },

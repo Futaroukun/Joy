@@ -72,7 +72,6 @@ export async function handler(chatUpdate) {
     if (!chatUpdate) return;
     if (!chatUpdate.messages || !Array.isArray(chatUpdate.messages)) return;
 
-    // Simpan pesan ke bounded message cache untuk retry/resend request (getMessage)
     if (global.msgCache) {
         for (const rawMsg of chatUpdate.messages) {
             if (rawMsg?.key?.id && rawMsg?.message) {
@@ -140,13 +139,11 @@ async function handleMessage(m, chatUpdate) {
 
         const botLid = cleanLID(this?.user?.lid);
 
-        // 1. Resolusi sender auth, permission & database schemas
         const auth = await resolveSenderAuth(this, m, senderLID, botLid);
         const { userDb, senderPn, senderLid, isROwner, isOwner, isPremium } = auth;
 
         if (typeof m.text !== "string") m.text = "";
 
-        // 2. Resolusi context grup, participant & batasan chatMode
         const groupCtx = await resolveGroupContext(this, m, {
             senderLID,
             botLid,
@@ -174,7 +171,6 @@ async function handleMessage(m, chatUpdate) {
             chatMode
         } = groupCtx;
 
-        // 3. Handler Group Jualan
         const jualanResult = await handleGroupJualan(this, m, {
             chatData,
             cmdPref,
@@ -190,7 +186,6 @@ async function handleMessage(m, chatUpdate) {
             isCommand = !!cmdPref;
         }
 
-        // 4. Handler Qwen interactive session
         const qwenResult = await handleQwenSession(this, m, {
             chatData,
             cmdPref,
@@ -205,7 +200,6 @@ async function handleMessage(m, chatUpdate) {
         });
         if (qwenResult.handled) return;
 
-        // 5. Eksekusi hook 'before' & command dispatcher
         const pluginIndex = getPluginIndex();
         const defaultMatch = [prefixExec, global.prefix];
         const defaultUsedPrefix = cmdPref || "";
@@ -242,13 +236,10 @@ async function handleMessage(m, chatUpdate) {
             userDb
         };
 
-        // Eksekusi hook 'before'
         await executeBeforeHooks(this, m, pluginIndex, executionContext);
 
-        // Eksekusi plugin command
         await dispatchCommand(this, m, pluginIndex, executionContext);
 
-        // 6. Did You Mean (Fuzzy suggestion jika salah ketik command)
         await executeDidYouMean(this, m, {
             isCommand,
             cmdPref,
@@ -259,10 +250,8 @@ async function handleMessage(m, chatUpdate) {
             isOwner
         });
 
-        // 7. Passive Chat EXP
         handlePassiveExp(m, isCommand, userDb);
 
-        // 8. Persistensi database
         if (senderLID && global.db.data?.users?.[senderLID]) {
             global.saveData('users', senderLID);
         }

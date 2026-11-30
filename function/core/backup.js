@@ -1,9 +1,3 @@
-/*
- * @Author      : Rafli
- * @Feature     : Database Auto-Backup System
- * @Description : Pencadangan otomatis database SQLite secara berkala dan pengiriman file snapshot langsung ke WhatsApp Owner.
- * @Version     : 1.0 (Safe SQLite Snapshot & Auto-Cleanup)
- */
 
 import path from 'path';
 import { flushDatabase } from './database.js';
@@ -14,7 +8,7 @@ import moment from 'moment-timezone';
 import { jidNormalizedUser } from '@whiskeysockets/baileys';
 
 const BACKUP_DIR = path.join(process.cwd(), 'data', 'backups');
-const MAX_LOCAL_BACKUPS = 7; // Simpan maksimal 7 file backup lokal
+const MAX_LOCAL_BACKUPS = 7;
 
 function cleanLID(jid) {
     if (!jid) return null;
@@ -34,9 +28,6 @@ function formatBytes(bytes) {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
 }
 
-/**
- * Membersihkan file backup lama agar tidak memakan ruang penyimpanan
- */
 function cleanupOldBackups() {
     try {
         if (!fs.existsSync(BACKUP_DIR)) return;
@@ -63,9 +54,6 @@ function cleanupOldBackups() {
     }
 }
 
-/**
- * Membuat file snapshot backup SQLite
- */
 export async function createDatabaseBackup() {
     if (!fs.existsSync(BACKUP_DIR)) {
         fs.mkdirSync(BACKUP_DIR, { recursive: true });
@@ -78,7 +66,6 @@ export async function createDatabaseBackup() {
 
     flushDatabase();
 
-    // Flush WAL checkpoint secara pasif
     try {
         sqlite.pragma('wal_checkpoint(PASSIVE)');
     } catch (_) {}
@@ -87,13 +74,11 @@ export async function createDatabaseBackup() {
     const filename = `backup_${timestamp}.db`;
     const targetPath = path.join(BACKUP_DIR, filename);
 
-    // Backup SQLite secara atomic
     await sqlite.backup(targetPath);
 
     const stats = fs.statSync(targetPath);
     cleanupOldBackups();
 
-    // Hitung statistik isi tabel
     let userCount = 0, chatCount = 0, settingCount = 0;
     try { userCount = sqlite.prepare('SELECT COUNT(*) as count FROM users').get()?.count || 0; } catch (_) {}
     try { chatCount = sqlite.prepare('SELECT COUNT(*) as count FROM chats').get()?.count || 0; } catch (_) {}
@@ -113,21 +98,16 @@ export async function createDatabaseBackup() {
     };
 }
 
-/**
- * Mengirim file backup ke WhatsApp Owner
- */
 export async function sendBackupToOwner(conn, targetJid = null) {
     if (!conn) return;
 
     const botLid = cleanLID(conn.user?.lid || conn.user?.id);
     const settings = global.db?.data?.settings?.[botLid] || {};
 
-    // Jika targetJid tidak ditentukan (dari scheduler), cek switch autobackup
     if (!targetJid && settings.autobackup === false) {
         return;
     }
 
-    // Tentukan penerima (Owner utama / Developer)
     const owner = global.info?.nomorowner || global.owner?.[0] || global.developer?.[0];
     const ownerNumber = Array.isArray(owner) ? owner[0] : owner;
     const primaryOwner = targetJid || (ownerNumber
@@ -161,7 +141,6 @@ export async function sendBackupToOwner(conn, targetJid = null) {
             caption: caption
         });
 
-        // Update timestamp backup terakhir di settings
         if (settings) {
             settings.backupDate = Date.now();
             if (global.saveData && botLid) {
@@ -178,9 +157,6 @@ export async function sendBackupToOwner(conn, targetJid = null) {
     }
 }
 
-/**
- * Inisialisasi scheduler otomatis (Setiap hari pukul 03:00 WIB)
- */
 export function initAutoBackupScheduler(getConn) {
     cron.schedule('0 3 * * *', async () => {
         try {

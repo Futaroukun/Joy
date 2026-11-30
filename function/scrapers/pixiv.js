@@ -1,9 +1,3 @@
-/*
- * @Author      : Rafli
- * @Feature     : Pixiv Core Engine (Anti-Ban Hardened + Dual Auth + High-Power Features)
- * @Description : Centralized Pixiv API client with token auto-refresh, jitter queue, artist search & media pipeline
- * @Version     : 6.0 (Enterprise Hardened)
- */
 
 import fetch from 'node-fetch'
 import axios from 'axios'
@@ -11,7 +5,6 @@ import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
 
-// ── Official OAuth Credentials (Rotated & Active) ────────────────────────────
 const CLIENT_ID     = 'MOBrBDS8blbauoSck0ZfDbtuzpyT'
 const CLIENT_SECRET = 'lsACyCD94FhDUtGTXi3QzcFE2uU1hqtDaKeqrdwj'
 const HASH_SALT     = '28c1fdd170a5204386cb1313c7077b34f83e4aaf4aa829ce78c231e05b0bae2c'
@@ -27,7 +20,6 @@ const WEB_HEADERS = {
     'Cache-Control'  : 'no-cache'
 }
 
-// ── Anti-Ban Request Throttle / Jitter Queue ──────────────────────────────────
 let lastReqTime = 0
 async function throttleRequest(minIntervalMs = 180) {
     const now = Date.now()
@@ -40,7 +32,6 @@ async function throttleRequest(minIntervalMs = 180) {
     lastReqTime = Date.now()
 }
 
-// ── Storage Helpers ───────────────────────────────────────────────────────────
 export function loadConfig() {
     if (!fs.existsSync(FILE_PATH)) return {}
     try {
@@ -73,7 +64,6 @@ function getAppHeaders() {
     }
 }
 
-// ── Retry Helper with Exponential Backoff ─────────────────────────────────────
 export async function withRetry(fn, max = 3) {
     let lastErr
     for (let i = 1; i <= max; i++) {
@@ -93,7 +83,6 @@ export async function withRetry(fn, max = 3) {
     throw lastErr
 }
 
-// ── OAuth Token Auto-Refresher ────────────────────────────────────────────────
 export async function getValidAccessToken() {
     const conf = loadConfig()
     if (!conf.refreshToken) return null
@@ -136,7 +125,6 @@ export async function getValidAccessToken() {
     }
 }
 
-// ── HTTP Request Dispatcher ───────────────────────────────────────────────────
 export async function getAuthHeaders() {
     const token = await getValidAccessToken().catch(() => null)
     if (token) {
@@ -182,7 +170,6 @@ export async function pixivReq(url) {
     })
 }
 
-// ── Session Health Checker ────────────────────────────────────────────────────
 export async function checkSessionHealth() {
     const conf     = loadConfig()
     const cookie   = global.pixiv?.cookie || conf.cookie || ''
@@ -241,7 +228,6 @@ export async function checkSessionHealth() {
     }
 }
 
-// ── Artwork Normalizer & Fetchers ─────────────────────────────────────────────
 export function normalizeArtwork(item) {
     const id = String(item.id || item.illust_id || '')
     const userObj = item.user || {}
@@ -282,7 +268,6 @@ export async function getPages(id) {
     }))
 }
 
-// ── Artist / Creator Profile & Artworks ───────────────────────────────────────
 export async function getArtistArtworks(userId, { limit = 20 } = {}) {
     const body = await pixivReq(`https://www.pixiv.net/ajax/user/${userId}/profile/top?lang=en`)
     const illusts = body?.illusts || {}
@@ -294,7 +279,6 @@ export async function getArtistArtworks(userId, { limit = 20 } = {}) {
     }
 }
 
-// ── Related / Recommendation Artworks ─────────────────────────────────────────
 export async function getRelatedArtworks(illustId, { limit = 15 } = {}) {
     const token = await getValidAccessToken().catch(() => null)
     if (token) {
@@ -305,13 +289,11 @@ export async function getRelatedArtworks(illustId, { limit = 15 } = {}) {
         } catch (_) {}
     }
 
-    // Web fallback for recommendations
     const body = await pixivReq(`https://www.pixiv.net/ajax/illust/${illustId}/recommend/init?limit=${limit}&lang=en`)
     const illusts = body?.illusts || []
     return illusts.slice(0, limit).map(normalizeArtwork)
 }
 
-// ── Search & Ranking ──────────────────────────────────────────────────────────
 const shuffle = arr => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[a[i], a[j]] = [a[j], a[i]] }; return a }
 
 export async function searchPixiv(keyword, { mode = 'safe', limit = 20 } = {}) {
@@ -392,7 +374,6 @@ export async function getRanking(rawMode = 'daily', limit = 20) {
     })
 }
 
-// ── Ultra-Fast Media Downloader with Auto-Fallback ────────────────────────────
 export async function downloadImage(target) {
     const candidateUrls = []
     if (typeof target === 'string') {
@@ -465,7 +446,6 @@ export function buildCaption(art) {
 export async function sendArtwork(conn, m, detail, pages, targetPage = null) {
     const caption = buildCaption(detail)
 
-    // Jika user minta halaman spesifik (1-indexed)
     if (targetPage !== null && targetPage > 0 && targetPage <= pages.length) {
         const idx = targetPage - 1
         const pageObj = pages[idx]
