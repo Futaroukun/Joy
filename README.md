@@ -12,7 +12,7 @@
   <p align="center">
     <a href="./package.json"><img src="https://img.shields.io/badge/Version-3.1.0-6366F1?style=for-the-badge&logo=git&logoColor=white" alt="Version"></a>
     <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node.js-v20.12+-339933?style=for-the-badge&logo=node.js&logoColor=white" alt="Node.js"></a>
-    <a href="https://github.com/WhiskeySockets/Baileys"><img src="https://img.shields.io/badge/Baileys-v0.4.1-25D366?style=for-the-badge&logo=whatsapp&logoColor=white" alt="Baileys"></a>
+    <a href="https://github.com/WhiskeySockets/Baileys"><img src="https://img.shields.io/badge/Baileys-v0.5.6-25D366?style=for-the-badge&logo=whatsapp&logoColor=white" alt="Baileys"></a>
     <a href="https://sqlite.org"><img src="https://img.shields.io/badge/Database-SQLite%20WAL-0284C7?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite"></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-SCPU--NC-EF4444?style=for-the-badge" alt="License SCPU-NC"></a>
     <img src="https://img.shields.io/badge/Platform-Termux%20%7C%20Linux%20%7C%20VPS-F59E0B?style=for-the-badge&logo=linux&logoColor=white" alt="Platform">
@@ -53,7 +53,7 @@ Joy dibangun dengan fokus pada **efisiensi memori, ketahanan runtime, dan keterb
 
 | Kategori | Fitur & Integrasi Utama | Contoh Perintah |
 | --- | --- | --- |
-| **🤖 Artificial Intelligence** | Google Gemini (multi-turn, vision, file), ChatGPT, DeepSeek, DeepChat (multi-model), Qwen, Pi AI, Persona Elin, AI Agent (owner) | `.ai`, `.chatgpt`, `.ds`, `.deepchat`, `.qwen`, `.pi`, `.elin`, `.agent` |
+| **🤖 Artificial Intelligence** | Google Gemini (multi-turn, vision, file), ChatGPT, DeepSeek, DeepChat (multi-model), Qwen, Pi AI, Persona Elin | `.ai`, `.chatgpt`, `.ds`, `.deepchat`, `.qwen`, `.pi`, `.elin` |
 | **📥 Media Downloader** | TikTok, Douyin, Instagram, Facebook, YouTube (audio & music), Pixiv, Sfile, Auto Download | `.tiktok`, `.douyin`, `.ig`, `.fb`, `.play`, `.ytmp3`, `.pixivdl`, `.sfile`, `.autodl` |
 | **🛡️ Grup & Keamanan** | Info grup, hidetag, kick, buka/tutup grup terjadwal, AFK, Antilink, Antidelete, Anticall, pengaturan grup | `.infogc`, `.hidetag`, `.kick`, `.group`, `.autogrup`, `.afk`, `.enable` |
 | **👑 Otoritas & Manajemen** | Hirarki Developer vs Owner, Premium, mode Publik/Self/Private/Group, backup database, session cleaner, cooldown, iklan | `.addowner`, `.addprem`, `.mode`, `.backup`, `.clearsession`, `.cooldown`, `.ads`, `.restart` |
@@ -156,7 +156,6 @@ Bot tetap berjalan tanpa variabel di bawah ini; hanya fitur yang bersangkutan ya
 | Variabel | Dipakai untuk | Contoh |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | Gemini ([Google AI Studio](https://aistudio.google.com/)) | `AIzaSy...` |
-| `OPENROUTER_KEYS` | Multi-model via [OpenRouter](https://openrouter.ai) (multi-key dipisah koma, rotasi otomatis) | `sk-or-v1-...` |
 | `MODELNYAW_API_KEY` | Endpoint kustom kompatibel OpenAI | `sk-...` |
 | `OPENAI_API_KEY` | API OpenAI | `sk-...` |
 | `PIXIV_COOKIE` | Download dan pencarian karya Pixiv (cookie sesi login) | `117268539_...` |
@@ -253,7 +252,7 @@ Joy/
 │   ├── *.example.json            # Template kredensial (aman di-commit)
 │   └── wilayah_kota.json         # Data wilayah untuk fitur cuaca/BMKG
 ├── 📂 function/                  # Modul fungsional
-│   ├── 📂 ai/                    # Klien AI: Gemini (API & Web), ChatGPT, DeepSeek, DeepChat, Pi, Qwen, agent-tools
+│   ├── 📂 ai/                    # Klien AI: Gemini (API & Web), ChatGPT, DeepSeek, DeepChat, Pi, Qwen
 │   ├── 📂 core/                  # Engine sistem
 │   │   ├── 📂 handler/           # Router pesan: auth, chat-state, dispatcher, diagnostics
 │   │   ├── auth.js               # Atomic auth state manager
