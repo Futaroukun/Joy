@@ -1,3 +1,4 @@
+import { handleAntiKudeta } from './antikudeta.js';
 
 import { jidNormalizedUser, areJidsSameUser } from '@whiskeysockets/baileys';
 import { activatePendingSewa, resetSewaChat } from '../core/cek-sewa.js';
@@ -103,7 +104,12 @@ export function formatDuration(seconds) {
     return parts.length > 0 ? parts.join(', ') : 'kurang dari semenit';
 }
 
-export async function participantsUpdate({ id, participants, action }) {
+export async function participantsUpdate(event) {
+    const { id, participants, action } = event;
+    if (!this.isHandlerInit) {
+        try { await handleAntiKudeta(this, event); }
+        catch (error) { console.error("[ANTIKUDETA]", error); }
+    }
     try {
         if (id) {
             this._groupMetaCache?.delete(id);
