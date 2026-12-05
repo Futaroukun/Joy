@@ -254,6 +254,14 @@ export function makeWASocket(connectionOptions, options = {}) {
             if (res?.key?.id && res?.message && global.msgCache) {
               global.msgCache.set(res.key.id, res.message);
             }
+            if (res?.key?.id && res?.message && (content.video || content.audio || content.image || content.document || content.sticker)) {
+              const chatId = conn.decodeJid(res.key.remoteJid || jid);
+              const chat = conn.chats[chatId] || (conn.chats[chatId] = { id: chatId });
+              if (!chat.messages) chat.messages = {};
+              chat.messages[res.key.id] = res;
+              const messages = Object.entries(chat.messages);
+              if (messages.length > 40) chat.messages = Object.fromEntries(messages.slice(-40));
+            }
             return res;
         }
       },
@@ -1353,17 +1361,17 @@ END:VCARD
       downloadM: {
          async value(m, type, saveToFile, parentMsg = null) {
             try {
-               if (m && !(m.url || m.directPath) && parentMsg?.key) {
+               if (m && (!(m.url || m.directPath) || !m.mediaKey?.length) && parentMsg?.key) {
                   const cached = await conn.loadMessage?.(parentMsg.key.id);
                   if (cached?.key?.remoteJid === parentMsg.key.remoteJid && cached?.key?.id === parentMsg.key.id) {
                      const content = extractMessageContent(cached.message);
                      const media = content?.[`${type}Message`];
-                     if (media?.url || media?.directPath) {
+                     if (media?.mediaKey?.length) {
                         m = media;
                         parentMsg = cached;
                      }
                   }
-                  if (!(m.url || m.directPath) && typeof conn.updateMediaMessage === 'function') {
+                  if (!(m.url || m.directPath) && m.mediaKey?.length && typeof conn.updateMediaMessage === 'function') {
                      let timer;
                      try {
                         const updated = await Promise.race([
@@ -1378,6 +1386,9 @@ END:VCARD
                         clearTimeout(timer);
                      }
                   }
+               }
+               if (m && !m.mediaKey?.length) {
+                  throw new Error('Kunci media tidak tersedia. Kirim ulang media lalu coba lagi.');
                }
                if (!m || !(m.url || m.directPath)) {
                   throw new Error('Invalid message or media not found.');
