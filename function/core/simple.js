@@ -1353,6 +1353,32 @@ END:VCARD
       downloadM: {
          async value(m, type, saveToFile, parentMsg = null) {
             try {
+               if (m && !(m.url || m.directPath) && parentMsg?.key) {
+                  const cached = await conn.loadMessage?.(parentMsg.key.id);
+                  if (cached?.key?.remoteJid === parentMsg.key.remoteJid && cached?.key?.id === parentMsg.key.id) {
+                     const content = extractMessageContent(cached.message);
+                     const media = content?.[`${type}Message`];
+                     if (media?.url || media?.directPath) {
+                        m = media;
+                        parentMsg = cached;
+                     }
+                  }
+                  if (!(m.url || m.directPath) && typeof conn.updateMediaMessage === 'function') {
+                     let timer;
+                     try {
+                        const updated = await Promise.race([
+                           conn.updateMediaMessage(parentMsg),
+                           new Promise((_, reject) => {
+                              timer = setTimeout(() => reject(new Error('Timeout updateMediaMessage')), 6000);
+                           })
+                        ]);
+                        const content = extractMessageContent(updated?.message || parentMsg.message);
+                        m = content?.[`${type}Message`] || m;
+                     } finally {
+                        clearTimeout(timer);
+                     }
+                  }
+               }
                if (!m || !(m.url || m.directPath)) {
                   throw new Error('Invalid message or media not found.');
                }
