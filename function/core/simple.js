@@ -32,6 +32,7 @@ const {
    generateWAMessage,
    getDevice,
    WAMessageStubType,
+   BufferJSON,
    extractMessageContent,
    jidDecode,
    jidNormalizedUser,
@@ -1361,11 +1362,13 @@ END:VCARD
       downloadM: {
          async value(m, type, saveToFile, parentMsg = null) {
             try {
+               const restoreMedia = media => media && JSON.parse(JSON.stringify(media, BufferJSON.replacer), BufferJSON.reviver);
+               m = restoreMedia(m);
                if (m && (!(m.url || m.directPath) || !m.mediaKey?.length) && parentMsg?.key) {
                   const cached = await conn.loadMessage?.(parentMsg.key.id);
                   if (cached?.key?.remoteJid === parentMsg.key.remoteJid && cached?.key?.id === parentMsg.key.id) {
                      const content = extractMessageContent(cached.message);
-                     const media = content?.[`${type}Message`];
+                     const media = restoreMedia(content?.[`${type}Message`]);
                      if (media?.mediaKey?.length) {
                         m = media;
                         parentMsg = cached;
