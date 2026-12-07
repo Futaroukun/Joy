@@ -48,91 +48,97 @@ let handler = async (m, { usedPrefix, command, conn, text }) => {
             `╭── ✦ *PINTEREST* ✦\n\n` +
             `*Cara Pakai:*\n` +
             `• *Cari Gambar:* \`${usedPrefix + command} <kata kunci> [jumlah]\`\n` +
-            `• *Unduh Media:* \`${usedPrefix + command} <link pin.it / pinterest>\`\n\n` +
+            `• *Unduh Media:* \`${usedPrefix + command} <link pin.it / pinterest> [link lainnya]\`\n\n` +
             `*Contoh:*\n` +
             `• \`${usedPrefix + command} anime aesthetic wallpaper 5\`\n` +
-            `• \`${usedPrefix + command} https://pin.it/5WsTKkFxl\`\n\n` +
+            `• \`${usedPrefix + command} https://pin.it/5WsTKkFxl\`\n` +
+            `• \`${usedPrefix + command} https://pin.it/7kkgnjWKw https://pin.it/2pKXAv6Db\`\n\n` +
             `╰━━━━━━━━━━━━━━━━━━━━━━━`
         )
     }
 
     if (isPinterestUrl(rawInput)) {
-        const cleanUrl = extractPinterestUrl(rawInput) || rawInput
+        const urls = rawInput.split(/\s+/).map(extractPinterestUrl).filter(Boolean)
+        if (!urls.length) urls.push(rawInput)
+        let hasErrors = false
         reserveFeatureLimit(m);
         await m.react?.('⏳').catch(() => {})
 
-        try {
-            const detail = await downloadPinterest(cleanUrl)
+        for (const cleanUrl of urls) {
+            try {
+                const detail = await downloadPinterest(cleanUrl)
 
-            const caption = [
-                `╭── ✦ *PINTEREST DOWNLOADER* ✦`,
-                `│ • *Judul:* ${detail.title || '-'}`,
-                detail.author?.name && detail.author.name !== 'Unknown' ? `│ • *Author:* ${detail.author.name}` : '',
-                detail.likes ? `│ • *Likes:* ${detail.likes.toLocaleString('id-ID')}` : '',
-                `│ • *Format:* ${detail.mediaType.toUpperCase()}`,
-                `╰━━━━━━━━━━━━━━━━━━━━━━━\n\n${detail.pageUrl}`
-            ].filter(Boolean).join('\n')
+                const caption = [
+                    `╭── ✦ *PINTEREST DOWNLOADER* ✦`,
+                    `│ • *Judul:* ${detail.title || '-'}`,
+                    detail.author?.name && detail.author.name !== 'Unknown' ? `│ • *Author:* ${detail.author.name}` : '',
+                    detail.likes ? `│ • *Likes:* ${detail.likes.toLocaleString('id-ID')}` : '',
+                    `│ • *Format:* ${detail.mediaType.toUpperCase()}`,
+                    `╰━━━━━━━━━━━━━━━━━━━━━━━\n\n${detail.pageUrl}`
+                ].filter(Boolean).join('\n')
 
-            await m.react?.('📤').catch(() => {})
+                await m.react?.('📤').catch(() => {})
 
-            if (detail.mediaType === 'carousel' && detail.slides?.length > 0) {
-                const dlSlides = await Promise.all(detail.slides.map(async (item, i) => {
-                    try {
-                        const buf = await downloadMedia(item.url)
-                        return {
-                            index: i,
-                            image: buf,
-                            caption: i === 0 ? caption : ''
+                if (detail.mediaType === 'carousel' && detail.slides?.length > 0) {
+                    const dlSlides = await Promise.all(detail.slides.map(async (item, i) => {
+                        try {
+                            const buf = await downloadMedia(item.url)
+                            return {
+                                index: i,
+                                image: buf,
+                                caption: i === 0 ? caption : ''
+                            }
+                        } catch (_) {
+                            return null
                         }
-                    } catch (_) {
-                        return null
-                    }
-                }))
-
-                const validSlides = dlSlides.filter(Boolean).sort((a, b) => a.index - b.index)
-
-                if (!validSlides.length) {
-                    await m.react?.('❌').catch(() => {})
-                    return m.reply('Gagal mengunduh slide Pinterest.')
-                }
-
-                if (validSlides.length === 1) {
-                    await conn.sendMessage(m.chat, {
-                        image: validSlides[0].image,
-                        caption: validSlides[0].caption
-                    }, { quoted: m })
-                } else {
-                    const albumItems = validSlides.map(s => ({
-                        image: s.image,
-                        caption: s.caption
                     }))
-                    try {
-                        await conn.sendAlbum(m.chat, albumItems, { quoted: m, delay: 500 })
-                    } catch (_) {
-                        for (let i = 0; i < albumItems.length; i++) {
-                            await conn.sendMessage(m.chat, {
-                                image: albumItems[i].image,
-                                caption: albumItems[i].caption
-                            }, { quoted: i === 0 ? m : undefined })
-                            if (i < albumItems.length - 1) await delay(500)
+
+                    const validSlides = dlSlides.filter(Boolean).sort((a, b) => a.index - b.index)
+
+                    if (!validSlides.length) {
+                        hasErrors = true
+                        await m.reply('Gagal mengunduh slide Pinterest.')
+                        continue
+                    }
+
+                    if (validSlides.length === 1) {
+                        await conn.sendMessage(m.chat, {
+                            image: validSlides[0].image,
+                            caption: validSlides[0].caption
+                        }, { quoted: m })
+                    } else {
+                        const albumItems = validSlides.map(s => ({
+                            image: s.image,
+                            caption: s.caption
+                        }))
+                        try {
+                            await conn.sendAlbum(m.chat, albumItems, { quoted: m, delay: 500 })
+                        } catch (_) {
+                            for (let i = 0; i < albumItems.length; i++) {
+                                await conn.sendMessage(m.chat, {
+                                    image: albumItems[i].image,
+                                    caption: albumItems[i].caption
+                                }, { quoted: i === 0 ? m : undefined })
+                                if (i < albumItems.length - 1) await delay(500)
+                            }
                         }
                     }
+
+                    continue
                 }
 
-                await m.react?.('✅').catch(() => {})
-                return
+                const buffer = await downloadMedia(detail.mediaUrl)
+                await sendMedia(conn, m.chat, buffer, detail.mediaType, caption, m)
+
+            } catch (e) {
+                console.error('[PINTEREST DL ERROR]', e)
+                hasErrors = true
+                await m.reply(`*Gagal mengunduh Pinterest:*\n${urls.length > 1 ? cleanUrl + '\n' : ''}${e.message}`)
             }
-
-            const buffer = await downloadMedia(detail.mediaUrl)
-            await sendMedia(conn, m.chat, buffer, detail.mediaType, caption, m)
-            await m.react?.('✅').catch(() => {})
-            return
-
-        } catch (e) {
-            console.error('[PINTEREST DL ERROR]', e)
-            await m.react?.('❌').catch(() => {})
-            return m.reply(`*Gagal mengunduh Pinterest:*\n${e.message}`)
         }
+
+        await m.react?.(hasErrors ? '❌' : '✅').catch(() => {})
+        return
     }
 
     let query = rawInput
