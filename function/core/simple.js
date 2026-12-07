@@ -768,6 +768,13 @@ export function makeWASocket(connectionOptions, options = {}) {
                await this.relayMessage(img.key.remoteJid, img.message, {
                   messageId: img.key.id
                });
+               if (global.msgCache) global.msgCache.set(img.key.id, img.message);
+               const chatId = this.decodeJid(img.key.remoteJid);
+               const chat = this.chats[chatId] || (this.chats[chatId] = { id: chatId });
+               if (!chat.messages) chat.messages = {};
+               chat.messages[img.key.id] = img;
+               const messages = Object.entries(chat.messages);
+               if (messages.length > 40) chat.messages = Object.fromEntries(messages.slice(-40));
                childIds.push(img.key.id);
                await new Promise(resolve => setTimeout(resolve, delay));
             }
