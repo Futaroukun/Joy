@@ -1372,13 +1372,19 @@ END:VCARD
                const restoreMedia = media => media && JSON.parse(JSON.stringify(media, BufferJSON.replacer), BufferJSON.reviver);
                m = restoreMedia(m);
                if (m && (!(m.url || m.directPath) || !m.mediaKey?.length) && parentMsg?.key) {
-                  const cached = await conn.loadMessage?.(parentMsg.key.id);
-                  if (cached?.key?.remoteJid === parentMsg.key.remoteJid && cached?.key?.id === parentMsg.key.id) {
+                  const chatId = conn.getJid(parentMsg.key.remoteJid);
+                  const candidates = [
+                     await conn.loadMessage?.(parentMsg.key.id),
+                     ...Object.values(conn.chats || {}).map(chat => chat?.messages?.[parentMsg.key.id])
+                  ];
+                  for (const cached of candidates) {
+                     if (!cached?.key?.remoteJid || cached.key.id !== parentMsg.key.id || conn.getJid(cached.key.remoteJid) !== chatId) continue;
                      const content = extractMessageContent(cached.message);
                      const media = restoreMedia(content?.[`${type}Message`]);
                      if (media?.mediaKey?.length) {
                         m = media;
                         parentMsg = cached;
+                        break;
                      }
                   }
                   if (!(m.url || m.directPath) && m.mediaKey?.length && typeof conn.updateMediaMessage === 'function') {
