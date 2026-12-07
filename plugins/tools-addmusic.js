@@ -1,12 +1,76 @@
 import { reserveFeatureLimit } from '../function/core/feature-limit.js';
 import { promises as fsPromises } from 'fs';
-import { spawn, exec } from 'child_process';
+import { spawn, exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import tmpManager from '../function/core/safe-tmp.js';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 const sessions = new Map();
+const activeSessions = new Set();
+const sessionKey = m => JSON.stringify([m.chat, m.sender]);
+
+function setSession(m, session) {
+    const key = sessionKey(m);
+    clearTimeout(sessions.get(key)?.timeout);
+    const timeout = setTimeout(() => {
+        if (sessions.get(key) === session && session.timeout === timeout) sessions.delete(key);
+    }, 3 * 60 * 1000);
+    timeout.unref?.();
+    session.timeout = timeout;
+    sessions.set(key, session);
+}
+
+async function withSessionLock(m, action) {
+    const key = sessionKey(m);
+    if (activeSessions.has(key)) {
+        await m.reply('Media masih diproses. Tunggu sampai selesai.');
+        return true;
+    }
+    activeSessions.add(key);
+    clearTimeout(sessions.get(key)?.timeout);
+    try {
+        return await action();
+    } catch (e) {
+        if (e.code === 'FEATURE_LIMIT') throw e;
+        await m.reply(`Gagal memproses addmusic: ${e.message}`);
+        return true;
+    } finally {
+        activeSessions.delete(key);
+        const session = sessions.get(key);
+        if (session) setSession(m, session);
+    }
+}
+
+async function downloadMedia(message) {
+    if (typeof message?.download !== 'function') throw new Error('Media tidak bisa diunduh. Kirim ulang media.');
+    let timeout;
+    try {
+        const buffer = await Promise.race([
+            message.download(),
+            new Promise((_, reject) => {
+                timeout = setTimeout(() => reject(new Error('Unduhan terlalu lama. Coba lagi.')), 60000);
+            })
+        ]);
+        if (!Buffer.isBuffer(buffer) || !buffer.length) throw new Error('Media kosong atau gagal diunduh.');
+        return buffer;
+    } finally {
+        clearTimeout(timeout);
+    }
+}
+
+async function validateAudioStart(filename, startTime) {
+    const { stdout } = await execFileAsync('ffprobe', [
+        '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_type:format=duration', '-of', 'json', filename
+    ], { timeout: 15000 });
+    const info = JSON.parse(stdout);
+    if (!info.streams?.some(stream => stream.codec_type === 'audio')) throw new Error('File musik tidak memiliki audio.');
+    const start = startTime.split(':').reduce((total, part) => total * 60 + Number(part), 0);
+    if (!Number.isFinite(start) || (Number(info.format?.duration) > 0 && start >= Number(info.format.duration))) {
+        throw new Error('Waktu mulai musik melewati durasi audio. Gunakan waktu mulai yang lebih kecil.');
+    }
+}
 
 function normalizeTime(str) {
     if (!str) return '00:00:00';
@@ -21,11 +85,12 @@ function normalizeTime(str) {
 }
 
 function parseModeAndStart(input = '') {
-    if (!input) return { mode: null, start: '00:00:00', duration: null };
+    if (!input) return { mode: null, start: '00:00:00', duration: null, hasStart: false };
     const parts = input.trim().split(/\s+/);
     let mode = null;
     let start = '00:00:00';
     let duration = null;
+    let hasStart = false;
 
     for (let part of parts) {
         const p = part.toLowerCase();
@@ -39,23 +104,37 @@ function parseModeAndStart(input = '') {
             const m = p.match(/^(?:dur|durasi)[:=](\d+)$/i);
             if (m) duration = parseInt(m[1], 10);
         } else if (/^\d+(\.\d+)?$/.test(p) || /^(?:(\d+):)?([0-5]?\d):([0-5]?\d)$/.test(p)) {
-            if (start === '00:00:00') {
+            if (!hasStart) {
                 start = normalizeTime(p);
+                hasStart = true;
             } else if (!duration) {
                 duration = parseInt(p, 10);
             }
         }
     }
 
-    return { mode, start, duration };
+    if (duration !== null && (!Number.isSafeInteger(duration) || duration <= 0)) {
+        throw new Error('Durasi harus berupa jumlah detik yang lebih dari 0.');
+    }
+    return { mode, start, duration, hasStart };
 }
 
 const runFfmpeg = (args) => new Promise((resolve, reject) => {
-    const proc = spawn('ffmpeg', args);
+    const proc = spawn('ffmpeg', ['-nostdin', '-hide_banner', ...args]);
     let stderr = '';
-    proc.stderr.on('data', d => stderr += d.toString());
-    proc.on('error', err => reject(new Error(`FFmpeg spawn error: ${err.message}`)));
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+        timedOut = true;
+        proc.kill('SIGKILL');
+    }, 5 * 60 * 1000);
+    proc.stderr.on('data', d => stderr = (stderr + d.toString()).slice(-8192));
+    proc.on('error', err => {
+        clearTimeout(timeout);
+        reject(new Error(`FFmpeg spawn error: ${err.message}`));
+    });
     proc.on('close', code => {
+        clearTimeout(timeout);
+        if (timedOut) return reject(Object.assign(new Error('Proses FFmpeg melewati batas waktu. Coba media yang lebih pendek.'), { code: 'FFMPEG_TIMEOUT' }));
         if (code !== 0) {
             reject(new Error(`FFmpeg exit ${code}: ${stderr.slice(-300)}`));
         } else {
@@ -68,6 +147,7 @@ async function renderPhotoWithMusic(photoBuf, audioBuf, startTime = '00:00:00', 
     let tmpImg = null;
     let tmpAud = null;
     let tmpOut = null;
+    let thumbPath = null;
 
     try {
         tmpImg = await tmpManager.writeBuffer(photoBuf, '.jpg');
@@ -75,6 +155,7 @@ async function renderPhotoWithMusic(photoBuf, audioBuf, startTime = '00:00:00', 
         tmpOut = tmpImg.replace(/\.[a-zA-Z0-9]+$/, '_out.mp4');
 
         const cleanStart = normalizeTime(startTime);
+        await validateAudioStart(tmpAud, cleanStart);
 
         const ffmpegArgs = [
             '-y',
@@ -106,7 +187,7 @@ async function renderPhotoWithMusic(photoBuf, audioBuf, startTime = '00:00:00', 
         let seconds = undefined;
         try {
             const { stdout: probeOut } = await execAsync(
-                `ffprobe -v error -select_streams v:0 -show_entries stream=width,height -show_entries format=duration -of default=noprint_wrappers=1 "${tmpOut}"`
+                `ffprobe -v error -select_streams v:0 -show_entries stream=width,height -show_entries format=duration -of default=noprint_wrappers=1 "${tmpOut}"`, { timeout: 15000 }
             );
             const wMatch = probeOut.match(/width=(\d+)/);
             const hMatch = probeOut.match(/height=(\d+)/);
@@ -120,9 +201,9 @@ async function renderPhotoWithMusic(photoBuf, audioBuf, startTime = '00:00:00', 
 
         let jpegThumbnail = undefined;
         try {
-            const thumbPath = tmpOut.replace(/\.mp4$/, '_thumb.jpg');
+            thumbPath = tmpOut.replace(/\.mp4$/, '_thumb.jpg');
             await execAsync(
-                `ffmpeg -y -ss 00:00:00 -i "${tmpOut}" -frames:v 1 -update 1 -vf "scale='min(640,iw)':-2" -q:v 3 "${thumbPath}"`
+                `ffmpeg -y -ss 00:00:00 -i "${tmpOut}" -frames:v 1 -update 1 -vf "scale='min(640,iw)':-2" -q:v 3 "${thumbPath}"`, { timeout: 30000 }
             );
             try {
                 jpegThumbnail = await fsPromises.readFile(thumbPath);
@@ -153,13 +234,15 @@ async function renderPhotoWithMusic(photoBuf, audioBuf, startTime = '00:00:00', 
         if (tmpImg) tmpManager.deleteFile(tmpImg);
         if (tmpAud) tmpManager.deleteFile(tmpAud);
         if (tmpOut) tmpManager.deleteFile(tmpOut);
+        if (thumbPath) tmpManager.deleteFile(thumbPath);
     }
 }
 
-async function renderVideoWithMusic(videoBuf, audioBuf, mode = 'replace', startTime = '00:00:00') {
+async function renderVideoWithMusic(videoBuf, audioBuf, mode = 'replace', startTime = '00:00:00', duration = null) {
     let tmpVid = null;
     let tmpAud = null;
     let tmpOut = null;
+    let thumbPath = null;
 
     try {
         tmpVid = await tmpManager.writeBuffer(videoBuf, '.mp4');
@@ -169,7 +252,7 @@ async function renderVideoWithMusic(videoBuf, audioBuf, mode = 'replace', startT
         let hasOriginalAudio = false;
         try {
             const { stdout } = await execAsync(
-                `ffprobe -v error -select_streams a:0 -show_entries stream=codec_type -of default=noprint_wrappers=1:nokey=1 "${tmpVid}"`
+                `ffprobe -v error -select_streams a:0 -show_entries stream=codec_type -of default=noprint_wrappers=1:nokey=1 "${tmpVid}"`, { timeout: 15000 }
             );
             hasOriginalAudio = stdout.trim() === 'audio';
         } catch (err) {
@@ -177,6 +260,7 @@ async function renderVideoWithMusic(videoBuf, audioBuf, mode = 'replace', startT
         }
 
         const cleanStart = normalizeTime(startTime);
+        await validateAudioStart(tmpAud, cleanStart);
 
         let ffmpegArgs = [];
         if (mode === 'mix' && hasOriginalAudio) {
@@ -193,6 +277,7 @@ async function renderVideoWithMusic(videoBuf, audioBuf, mode = 'replace', startT
                 '-c:v', 'copy',
                 '-c:a', 'aac',
                 '-b:a', '192k',
+                ...(duration ? ['-t', String(duration)] : []),
                 '-shortest',
                 '-avoid_negative_ts', 'make_zero',
                 '-movflags', '+faststart',
@@ -211,6 +296,7 @@ async function renderVideoWithMusic(videoBuf, audioBuf, mode = 'replace', startT
                 '-c:v', 'copy',
                 '-c:a', 'aac',
                 '-b:a', '192k',
+                ...(duration ? ['-t', String(duration)] : []),
                 '-shortest',
                 '-avoid_negative_ts', 'make_zero',
                 '-movflags', '+faststart',
@@ -221,6 +307,7 @@ async function renderVideoWithMusic(videoBuf, audioBuf, mode = 'replace', startT
         try {
             await runFfmpeg(ffmpegArgs);
         } catch (copyErr) {
+            if (copyErr.code === 'FFMPEG_TIMEOUT') throw copyErr;
             console.warn('[ADDMUSIC] Stream copy failed, fallback to high-quality re-encode:', copyErr.message);
             let fallbackArgs = [];
             if (mode === 'mix' && hasOriginalAudio) {
@@ -239,6 +326,7 @@ async function renderVideoWithMusic(videoBuf, audioBuf, mode = 'replace', startT
                     '-pix_fmt', 'yuv420p',
                     '-c:a', 'aac',
                     '-b:a', '192k',
+                    ...(duration ? ['-t', String(duration)] : []),
                     '-shortest',
                     '-movflags', '+faststart',
                     tmpOut
@@ -258,6 +346,7 @@ async function renderVideoWithMusic(videoBuf, audioBuf, mode = 'replace', startT
                     '-pix_fmt', 'yuv420p',
                     '-c:a', 'aac',
                     '-b:a', '192k',
+                    ...(duration ? ['-t', String(duration)] : []),
                     '-shortest',
                     '-movflags', '+faststart',
                     tmpOut
@@ -271,7 +360,7 @@ async function renderVideoWithMusic(videoBuf, audioBuf, mode = 'replace', startT
         let seconds = undefined;
         try {
             const { stdout: probeOut } = await execAsync(
-                `ffprobe -v error -select_streams v:0 -show_entries stream=width,height -show_entries format=duration -of default=noprint_wrappers=1 "${tmpOut}"`
+                `ffprobe -v error -select_streams v:0 -show_entries stream=width,height -show_entries format=duration -of default=noprint_wrappers=1 "${tmpOut}"`, { timeout: 15000 }
             );
             const wMatch = probeOut.match(/width=(\d+)/);
             const hMatch = probeOut.match(/height=(\d+)/);
@@ -285,9 +374,9 @@ async function renderVideoWithMusic(videoBuf, audioBuf, mode = 'replace', startT
 
         let jpegThumbnail = undefined;
         try {
-            const thumbPath = tmpOut.replace(/\.mp4$/, '_thumb.jpg');
+            thumbPath = tmpOut.replace(/\.mp4$/, '_thumb.jpg');
             await execAsync(
-                `ffmpeg -y -ss 00:00:00 -i "${tmpOut}" -frames:v 1 -update 1 -vf "scale='min(640,iw)':-2" -q:v 3 "${thumbPath}"`
+                `ffmpeg -y -ss 00:00:00 -i "${tmpOut}" -frames:v 1 -update 1 -vf "scale='min(640,iw)':-2" -q:v 3 "${thumbPath}"`, { timeout: 30000 }
             );
             try {
                 jpegThumbnail = await fsPromises.readFile(thumbPath);
@@ -318,6 +407,7 @@ async function renderVideoWithMusic(videoBuf, audioBuf, mode = 'replace', startT
         if (tmpVid) tmpManager.deleteFile(tmpVid);
         if (tmpAud) tmpManager.deleteFile(tmpAud);
         if (tmpOut) tmpManager.deleteFile(tmpOut);
+        if (thumbPath) tmpManager.deleteFile(thumbPath);
     }
 }
 
@@ -332,8 +422,8 @@ function checkIsHD(msg) {
 
 async function handleRenderExecution(m, conn, session) {
     reserveFeatureLimit(m);
+    setSession(m, session);
     clearTimeout(session.timeout);
-    sessions.delete(m.sender);
 
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
 
@@ -352,7 +442,8 @@ async function handleRenderExecution(m, conn, session) {
                 session.media,
                 session.audio,
                 session.mode || 'replace',
-                session.startTime || '00:00:00'
+                session.startTime || '00:00:00',
+                session.duration || null
             );
         }
 
@@ -397,16 +488,20 @@ async function handleRenderExecution(m, conn, session) {
         }
 
         await conn.sendMessage(m.chat, messagePayload, { quoted: m });
+        if (sessions.get(sessionKey(m)) === session) {
+            clearTimeout(session.timeout);
+            sessions.delete(sessionKey(m));
+        }
         await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } }).catch(() => {});
     } catch (e) {
         console.error('[ADDMUSIC EXEC ERROR]', e);
         await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } }).catch(() => {});
-        m.reply(`*Gagal memproses ${session.mediaType === 'image' ? 'foto' : 'video'}:*\n_${e.message}_`);
+        await m.reply(`*Gagal memproses ${session.mediaType === 'image' ? 'foto' : 'video'}:*\n_${e.message}_\nKetik *ulang* untuk mencoba lagi atau *batal* untuk mengakhiri sesi.`);
     }
 }
 
-let handler = async (m, { conn, usedPrefix, command, text, args }) => {
-    let q = m.quoted ? m.quoted : m;
+const handleCommand = async (m, { conn, usedPrefix, command, text, args }) => {
+    let q = m.quoted && /image|video|audio/.test((m.quoted.msg || m.quoted).mimetype || m.quoted.mediaType || '') ? m.quoted : m;
     let mime = (q.msg || q).mimetype || q.mediaType || '';
     let isVideo = /video/.test(mime);
     let isImage = /image/.test(mime);
@@ -423,8 +518,8 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
         reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
         try {
-            let imgBuf = isImage ? await q.download() : await m.download();
-            let audBuf = isAudio ? await q.download() : await m.download();
+            let imgBuf = isImage ? await downloadMedia(q) : await downloadMedia(m);
+            let audBuf = isAudio ? await downloadMedia(q) : await downloadMedia(m);
             const isSourceHD = checkIsHD(isImage ? q : m);
 
             return handleRenderExecution(m, conn, {
@@ -446,12 +541,12 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
         reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
         try {
-            let vidBuf = isVideo ? await q.download() : await m.download();
-            let audBuf = isAudio ? await q.download() : await m.download();
+            let vidBuf = isVideo ? await downloadMedia(q) : await downloadMedia(m);
+            let audBuf = isAudio ? await downloadMedia(q) : await downloadMedia(m);
             const isSourceHD = checkIsHD(isVideo ? q : m);
 
             if (!parsed.mode) {
-                sessions.set(m.sender, {
+                setSession(m, {
                     media: vidBuf,
                     mediaType: 'video',
                     audio: audBuf,
@@ -459,7 +554,6 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
                     startTime: parsed.start,
                     duration: parsed.duration,
                     isHD: isSourceHD,
-                    timeout: setTimeout(() => sessions.delete(m.sender), 3 * 60 * 1000)
                 });
 
                 return m.reply(
@@ -494,15 +588,15 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
         reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
         try {
-            const imgBuf = await q.download();
+            const imgBuf = await downloadMedia(q);
             if (!imgBuf || imgBuf.length === 0) throw new Error('Foto kosong atau gagal didownload.');
 
-            if (sessions.has(m.sender)) {
-                clearTimeout(sessions.get(m.sender).timeout);
-                sessions.delete(m.sender);
+            if (sessions.has(sessionKey(m))) {
+                clearTimeout(sessions.get(sessionKey(m)).timeout);
+                sessions.delete(sessionKey(m));
             }
 
-            sessions.set(m.sender, {
+            setSession(m, {
                 media: imgBuf,
                 mediaType: 'image',
                 audio: null,
@@ -510,7 +604,6 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
                 startTime: parsed.start,
                 duration: parsed.duration,
                 isHD: checkIsHD(q),
-                timeout: setTimeout(() => sessions.delete(m.sender), 3 * 60 * 1000)
             });
 
             await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } }).catch(() => {});
@@ -536,15 +629,15 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
         reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
         try {
-            const vidBuf = await q.download();
+            const vidBuf = await downloadMedia(q);
             if (!vidBuf || vidBuf.length === 0) throw new Error('Video kosong atau gagal didownload.');
 
-            if (sessions.has(m.sender)) {
-                clearTimeout(sessions.get(m.sender).timeout);
-                sessions.delete(m.sender);
+            if (sessions.has(sessionKey(m))) {
+                clearTimeout(sessions.get(sessionKey(m)).timeout);
+                sessions.delete(sessionKey(m));
             }
 
-            sessions.set(m.sender, {
+            setSession(m, {
                 media: vidBuf,
                 mediaType: 'video',
                 audio: null,
@@ -552,7 +645,6 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
                 startTime: parsed.start,
                 duration: parsed.duration,
                 isHD: checkIsHD(q),
-                timeout: setTimeout(() => sessions.delete(m.sender), 3 * 60 * 1000)
             });
 
             await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } }).catch(() => {});
@@ -579,22 +671,21 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
         reserveFeatureLimit(m);
         await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
         try {
-            const audBuf = await q.download();
+            const audBuf = await downloadMedia(q);
             if (!audBuf || audBuf.length === 0) throw new Error('Audio kosong atau gagal didownload.');
 
-            if (sessions.has(m.sender)) {
-                clearTimeout(sessions.get(m.sender).timeout);
-                sessions.delete(m.sender);
+            if (sessions.has(sessionKey(m))) {
+                clearTimeout(sessions.get(sessionKey(m)).timeout);
+                sessions.delete(sessionKey(m));
             }
 
-            sessions.set(m.sender, {
+            setSession(m, {
                 media: null,
                 mediaType: null,
                 audio: audBuf,
                 mode: parsed.mode,
                 startTime: parsed.start,
                 duration: parsed.duration,
-                timeout: setTimeout(() => sessions.delete(m.sender), 3 * 60 * 1000)
             });
 
             await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } }).catch(() => {});
@@ -633,49 +724,41 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
     );
 };
 
-handler.before = async (m, { conn }) => {
+const handleSessionMessage = async (m, { conn }, inputText = m.text || '') => {
     if (!m.sender || m.isBaileys) return false;
-    if (!sessions.has(m.sender)) return false;
+    if (!sessions.has(sessionKey(m))) return false;
 
-    const session = sessions.get(m.sender);
-    const textMsg = (m.text || '').trim();
+    const session = sessions.get(sessionKey(m));
+    const textMsg = inputText.trim();
 
     if (/^(batal|cancel)$/i.test(textMsg)) {
         clearTimeout(session.timeout);
-        sessions.delete(m.sender);
+        sessions.delete(sessionKey(m));
         await m.reply(`_Sesi penambahan musik berhasil dibatalkan._`);
         return true;
     }
 
-    let q = m.quoted ? m.quoted : m;
+    const expected = session.media ? /audio/ : /image|video/;
+    let q = [m, m.quoted].find(item => item && expected.test((item.msg || item).mimetype || item.mediaType || '')) || m;
     let mime = (q.msg || q).mimetype || q.mediaType || '';
     let isVideo = /video/.test(mime);
     let isImage = /image/.test(mime);
     let isAudio = /audio/.test(mime);
 
     if (session.media && !session.audio) {
-        if (!isAudio) {
-            if (textMsg && !/^(batal|cancel)$/i.test(textMsg)) {
-                await m.reply(
-                    `_Sesi sedang menunggu file audio/musik._\n` +
-                    `Kirim atau reply file audio/lagu, atau ketik *batal* untuk mengakhiri sesi.`
-                );
-                return true;
-            }
-            return false;
-        }
+        if (!isAudio) return false;
 
         try {
+            const parsed = parseModeAndStart(textMsg);
             reserveFeatureLimit(m);
             await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
-            const audBuf = await q.download();
+            const audBuf = await downloadMedia(q);
             if (!audBuf || audBuf.length === 0) throw new Error('Audio kosong');
 
             session.audio = audBuf;
 
-            const parsed = parseModeAndStart(textMsg);
             if (parsed.mode) session.mode = parsed.mode;
-            if (parsed.start && parsed.start !== '00:00:00') session.startTime = parsed.start;
+            if (parsed.hasStart) session.startTime = parsed.start;
             if (parsed.duration) session.duration = parsed.duration;
 
             if (session.mediaType === 'image') {
@@ -711,30 +794,21 @@ handler.before = async (m, { conn }) => {
     }
 
     if (session.audio && !session.media) {
-        if (!isVideo && !isImage) {
-            if (textMsg && !/^(batal|cancel)$/i.test(textMsg)) {
-                await m.reply(
-                    `_Sesi sedang menunggu file foto atau video._\n` +
-                    `Kirim atau reply file foto/video, atau ketik *batal* untuk mengakhiri sesi.`
-                );
-                return true;
-            }
-            return false;
-        }
+        if (!isVideo && !isImage) return false;
 
         try {
+            const parsed = parseModeAndStart(textMsg);
             reserveFeatureLimit(m);
             await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } }).catch(() => {});
-            const mediaBuf = await q.download();
+            const mediaBuf = await downloadMedia(q);
             if (!mediaBuf || mediaBuf.length === 0) throw new Error('File media kosong');
 
             session.media = mediaBuf;
             session.mediaType = isImage ? 'image' : 'video';
             session.isHD = checkIsHD(q);
 
-            const parsed = parseModeAndStart(textMsg);
             if (parsed.mode) session.mode = parsed.mode;
-            if (parsed.start && parsed.start !== '00:00:00') session.startTime = parsed.start;
+            if (parsed.hasStart) session.startTime = parsed.start;
             if (parsed.duration) session.duration = parsed.duration;
 
             if (isImage) {
@@ -767,26 +841,27 @@ handler.before = async (m, { conn }) => {
         }
     }
 
+    if (session.media && session.audio && /^(ulang|retry)(?:\s|$)/i.test(textMsg)) {
+        const parsed = parseModeAndStart(textMsg);
+        if (parsed.mode) session.mode = parsed.mode;
+        if (parsed.hasStart) session.startTime = parsed.start;
+        if (parsed.duration) session.duration = parsed.duration;
+        await handleRenderExecution(m, conn, session);
+        return true;
+    }
+
     if (session.media && session.audio && !session.mode) {
         if (textMsg) {
             const parsed = parseModeAndStart(textMsg);
             if (parsed.mode) {
                 session.mode = parsed.mode;
-                if (parsed.start && parsed.start !== '00:00:00') {
+                if (parsed.hasStart) {
                     session.startTime = parsed.start;
                 }
                 if (parsed.duration) {
                     session.duration = parsed.duration;
                 }
                 await handleRenderExecution(m, conn, session);
-                return true;
-            } else {
-                await m.reply(
-                    `Pilihan tidak valid. Silakan balas dengan:\n` +
-                    `• *1* atau *replace* (suara video nol & diganti musik)\n` +
-                    `• *2* atau *mix* (suara video + musik latar)\n` +
-                    `Atau ketik *batal* untuk mengakhiri.`
-                );
                 return true;
             }
         }
@@ -795,9 +870,42 @@ handler.before = async (m, { conn }) => {
     return false;
 };
 
+let handler = async (m, context) => withSessionLock(m, async () => {
+    const session = sessions.get(sessionKey(m));
+    const directMime = (m.msg || m).mimetype || m.mediaType || '';
+    const quotedMime = (m.quoted?.msg || m.quoted)?.mimetype || m.quoted?.mediaType || '';
+    const hasPair = (/audio/.test(directMime) && /image|video/.test(quotedMime)) ||
+        (/image|video/.test(directMime) && /audio/.test(quotedMime));
+    if (session && !hasPair) {
+        if (/^(batal|cancel)$/i.test((context.text || '').trim())) return handleSessionMessage(m, context, context.text);
+        if (session.media && session.audio && !/image|video|audio/.test(directMime + quotedMime)) {
+            return handleSessionMessage(m, context, `ulang ${context.text || ''}`);
+        }
+        const expected = session.media && !session.audio ? /audio/ : session.audio && !session.media ? /image|video/ : null;
+        if (expected && [m, m.quoted].some(item => item && expected.test((item.msg || item).mimetype || item.mediaType || ''))) {
+            return handleSessionMessage(m, context, context.text || '');
+        }
+    }
+    return handleCommand(m, context);
+});
+
+handler.before = async (m, context) => {
+    if (!m.sender || m.isBaileys || !sessions.has(sessionKey(m))) return false;
+    const textMsg = (m.text || '').trim();
+    const token = textMsg.split(/\s+/)[0];
+    if (/^[^\w\s]*(addmusic|addmusik|bgm|videobgm|tovideomusic|editbgm|setaudio|fotobgm|photobgm)$/i.test(token)) return false;
+    if (/^[^\w\s]/.test(token)) return false;
+    const session = sessions.get(sessionKey(m));
+    const expected = session.media && !session.audio ? /audio/ : session.audio && !session.media ? /image|video/ : null;
+    const hasMedia = expected && [m, m.quoted].some(item => item && expected.test((item.msg || item).mimetype || item.mediaType || ''));
+    if (!hasMedia && !/^(batal|cancel|ulang|retry)(?:\s|$)/i.test(textMsg) &&
+        !(session.media && session.audio && !session.mode && /^(1|2|replace|ganti|full|mix|campur)(?:\s|$)/i.test(textMsg))) return false;
+    return withSessionLock(m, () => handleSessionMessage(m, context));
+};
+
 handler.help = ['addmusic *[opsi]*'];
 handler.tags = ['tools'];
-handler.command = /^(addmusic|bgm|videobgm|tovideomusic|editbgm|setaudio|fotobgm|photobgm)$/i;
+handler.command = /^(addmusic|addmusik|bgm|videobgm|tovideomusic|editbgm|setaudio|fotobgm|photobgm)$/i;
 handler.limit = 1;
 handler.limitOnSuccess = true;
 
