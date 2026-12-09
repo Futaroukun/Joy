@@ -45,20 +45,24 @@ let handler = async (m, { conn, usedPrefix, command, text }) => {
         const code = readFileSync(targetFilePath, 'utf8').trim()
         if (!code) return m.reply(`File *${target}.js* kosong.`)
 
+        const buttons = [{
+            name: 'cta_copy',
+            buttonParamsJson: JSON.stringify({
+                display_text: 'Salin Kode',
+                copy_code: code
+            })
+        }]
+
+        await m.reply(code)
+
         try {
-            await conn.sendButton(m.chat, {
-                body: code,
+            return await conn.sendButton(m.chat, {
+                body: `Source plugin ${target}.js`,
                 footer: `Plugin: ${target}.js (${code.split('\n').length} baris)`,
-                buttons: [{
-                    name: 'cta_copy',
-                    buttonParamsJson: JSON.stringify({
-                        display_text: 'Salin Kode',
-                        copy_code: code
-                    })
-                }]
+                buttons
             }, { quoted: m })
         } catch (_) {
-            await m.reply(code)
+            return
         }
 
     } catch (e) {
