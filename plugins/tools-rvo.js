@@ -13,7 +13,7 @@ let handler = async (m, { conn, usedPrefix, command }) => {
         )
     }
 
-    let rawMsg = q.message || q.msg || q
+    let rawMsg = q.mediaMessage || q.message || q.msg || q
     if (rawMsg.viewOnceMessage?.message) rawMsg = rawMsg.viewOnceMessage.message
     if (rawMsg.viewOnceMessageV2?.message) rawMsg = rawMsg.viewOnceMessageV2.message
     if (rawMsg.viewOnceMessageV2Extension?.message) rawMsg = rawMsg.viewOnceMessageV2Extension.message
