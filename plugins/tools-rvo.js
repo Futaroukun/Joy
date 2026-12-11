@@ -56,14 +56,20 @@ let handler = async (m, { conn, usedPrefix, command }) => {
                 participant: q.sender
             }
             let message = { key, message: rawMsg }
-            const cached = key.id ? await conn.loadMessage?.(key.id) : null
-            if (cached?.key?.id === key.id && cached?.key?.remoteJid &&
-                (conn.getJid?.(cached.key.remoteJid) || cached.key.remoteJid) ===
-                (conn.getJid?.(key.remoteJid) || key.remoteJid)) {
+            const candidates = key.id ? [
+                conn.chats?.[key.remoteJid]?.messages?.[key.id],
+                await conn.loadMessage?.(key.id),
+                ...Object.values(conn.chats || {}).map(chat => chat?.messages?.[key.id])
+            ] : []
+            for (const cached of candidates) {
+                if (cached?.key?.id !== key.id || !cached?.key?.remoteJid ||
+                    (conn.getJid?.(cached.key.remoteJid) || cached.key.remoteJid) !==
+                    (conn.getJid?.(key.remoteJid) || key.remoteJid)) continue
                 const content = extractMessageContent(cached.message)
                 const media = content?.[mediaKey]
                 if (media?.mediaKey?.length && (media.url || media.directPath)) {
                     message = { ...cached, message: content }
+                    break
                 }
             }
 
