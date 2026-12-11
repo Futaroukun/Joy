@@ -1,4 +1,4 @@
-import { downloadMediaMessage } from '@whiskeysockets/baileys'
+import { downloadMediaMessage, extractMessageContent } from '@whiskeysockets/baileys'
 
 let handler = async (m, { conn, usedPrefix, command }) => {
     const q = m.quoted ? m.quoted : null
@@ -49,11 +49,31 @@ let handler = async (m, { conn, usedPrefix, command }) => {
         } catch (_) {}
 
         if (!mediaBuffer || mediaBuffer.length === 0) {
+            const key = q.key || q.vM?.key || {
+                id: q.id,
+                remoteJid: q.chat || m.chat,
+                fromMe: q.fromMe,
+                participant: q.sender
+            }
+            let message = { key, message: rawMsg }
+            const cached = key.id ? await conn.loadMessage?.(key.id) : null
+            if (cached?.key?.id === key.id && cached?.key?.remoteJid &&
+                (conn.getJid?.(cached.key.remoteJid) || cached.key.remoteJid) ===
+                (conn.getJid?.(key.remoteJid) || key.remoteJid)) {
+                const content = extractMessageContent(cached.message)
+                const media = content?.[mediaKey]
+                if (media?.mediaKey?.length && (media.url || media.directPath)) {
+                    message = { ...cached, message: content }
+                }
+            }
+
+            const media = extractMessageContent(message.message)?.[mediaKey]
+            if (!media?.mediaKey?.length || !(media.url || media.directPath)) {
+                throw new Error('Data unduhan media tidak tersedia di kutipan atau cache bot. Kirim ulang media saat bot aktif, lalu reply dengan .rvo.')
+            }
+
             mediaBuffer = await downloadMediaMessage(
-                {
-                    key: q.key || m.key,
-                    message: rawMsg
-                },
+                message,
                 'buffer',
                 {},
                 {
